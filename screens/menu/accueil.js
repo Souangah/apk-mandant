@@ -10,7 +10,9 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  RefreshControl
+  RefreshControl,
+  Linking,
+  Alert
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
@@ -33,6 +35,7 @@ const COLORS = {
 const API_PATRIMOINE = "https://sidney-espace.sidneyespace.com/api/patrimoine.php";
 const API_REVENUS = "https://sidney-espace.sidneyespace.com/api/revenus.php";
 const API_VERSEMENT = "https://sidney-espace.sidneyespace.com/api/versement.php";
+const API_GESTIONNAIRE = "https://sidney-espace.sidneyespace.com/api/gestionnaire.php";
 
 // "2026-10" -> "octobre 2026" | "10-2026" -> "octobre 2026"
 const libellePeriode = (periode) => {
@@ -72,6 +75,23 @@ const libellePeriode = (periode) => {
   return `${moisNoms[mois - 1]} ${annee}`;
 };
 
+// "0101513030" -> "225101513030" | "+225 01 01 51 30 30" -> "2250101513030"
+const nettoyerTelephone = (telephone) => {
+  const tel = String(telephone || "").replace(/[^0-9]/g, "");
+  if (!tel) return "";
+  if (tel.startsWith("225")) return tel;
+  if (tel.startsWith("0")) return "225" + tel.slice(1);
+  return "225" + tel;
+};
+
+// "KOUADIO Jean Marc" -> "KJ"
+const initiales = (nom) => {
+  const mots = String(nom || "").trim().split(/\s+/).filter(Boolean);
+  if (mots.length === 0) return "?";
+  if (mots.length === 1) return mots[0].slice(0, 2).toUpperCase();
+  return (mots[0][0] + mots[1][0]).toUpperCase();
+};
+
 export default function Accueil({ navigation }) {
   const { user } = useGlobalUser();
 
@@ -82,6 +102,7 @@ export default function Accueil({ navigation }) {
   const [patrimoine, setPatrimoine] = useState(null);
   const [revenus, setRevenus] = useState(null);
   const [versement, setVersement] = useState(null);
+  const [gestionnaire, setGestionnaire] = useState(null);
   const [chargement, setChargement] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -95,16 +116,18 @@ export default function Accueil({ navigation }) {
     try {
       const base = `matricule=${encodeURIComponent(user.matricule || "")}&nom_prenom=${encodeURIComponent(user.nom_prenom || "")}`;
 
-      // ─── 3 API en parallèle ───
-      const [resPatrimoine, resRevenus, resVersement] = await Promise.all([
+      // ─── 4 API en parallèle ───
+      const [resPatrimoine, resRevenus, resVersement, resGestionnaire] = await Promise.all([
         fetch(`${API_PATRIMOINE}?${base}`),
         fetch(`${API_REVENUS}?${base}&periode=${encodeURIComponent(periode)}`),
-        fetch(`${API_VERSEMENT}?${base}`)
+        fetch(`${API_VERSEMENT}?${base}`),
+        fetch(`${API_GESTIONNAIRE}?${base}`)
       ]);
 
       const dataPatrimoine = await resPatrimoine.json();
       const dataRevenus = await resRevenus.json();
       const dataVersement = await resVersement.json();
+      const dataGestionnaire = await resGestionnaire.json();
 
       if (dataPatrimoine.success) {
         setPatrimoine(dataPatrimoine.patrimoine);
@@ -117,6 +140,9 @@ export default function Accueil({ navigation }) {
       }
       if (dataVersement.success) {
         setVersement(dataVersement.versement);
+      }
+      if (dataGestionnaire.success) {
+        setGestionnaire(dataGestionnaire.gestionnaire);
       }
     } catch (e) {
       console.log("Erreur accueil :", e);
@@ -136,6 +162,39 @@ export default function Accueil({ navigation }) {
     const d = new Date(a, m - 1 + delta, 1);
     setChargement(true);
     setPeriode(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  };
+
+  // ─── Appel direct ───
+  const appelerGestionnaire = async () => {
+    const tel = String(gestionnaire?.telephone || "").trim();
+    if (!tel) {
+      Alert.alert("Téléphone indisponible", "Ce gestionnaire n'a pas de numéro de téléphone.");
+      return;
+    }
+    const url = `tel:${tel.replace(/\s/g, "")}`;
+    const ok = await Linking.canOpenURL(url);
+    if (ok) {
+      Linking.openURL(url);
+    } else {
+      Alert.alert("Impossible d'appeler", "Votre téléphone ne peut pas passer d'appel.");
+    }
+  };
+
+  // ─── WhatsApp : https://wa.me/225... sans +, fallback api.whatsapp.com ───
+  const contacterWhatsApp = async () => {
+    const telNettoye = nettoyerTelephone(gestionnaire?.telephone);
+    if (!telNettoye) {
+      Alert.alert("WhatsApp indisponible", "Ce gestionnaire n'a pas de numéro de téléphone.");
+      return;
+    }
+    const message = encodeURIComponent(`Bonjour ${gestionnaire?.nom_prenom || ""}, je suis mandant, je voudrais des informations sur mes biens.`);
+    const urlWa = `https://wa.me/${telNettoye}?text=${message}`;
+    const ok = await Linking.canOpenURL(urlWa);
+    if (ok) {
+      Linking.openURL(urlWa);
+    } else {
+      Linking.openURL(`https://api.whatsapp.com/send?phone=${telNettoye}&text=${message}`);
+    }
   };
 
   return (
@@ -361,6 +420,122 @@ export default function Accueil({ navigation }) {
           </TouchableOpacity>
         )}
 
+        {/* ───── MON GESTIONNAIRE ───── */}
+        <Text
+          style={styles.sectionTitle}
+        >
+          Mon gestionnaire
+        </Text>
+
+        {chargement ? (
+          <ActivityIndicator
+            color={COLORS.navy}
+          />
+        ) : !gestionnaire ? (
+          <View
+            style={styles.emptyCard}
+          >
+            <Text
+              style={styles.emptyText}
+            >
+              Aucun gestionnaire affecté pour le moment.
+            </Text>
+          </View>
+        ) : (
+          <View
+            style={styles.gestionnaireCard}
+          >
+            <View
+              style={styles.gestionnaireTop}
+            >
+              <View
+                style={styles.gestionnaireAvatar}
+              >
+                <Text
+                  style={styles.gestionnaireInitiales}
+                >
+                  {initiales(gestionnaire.nom_prenom)}
+                </Text>
+              </View>
+              <View
+                style={styles.flex1}
+              >
+                <Text
+                  style={styles.gestionnaireNom}
+                  numberOfLines={2}
+                >
+                  {gestionnaire.nom_prenom}
+                </Text>
+                <Text
+                  style={styles.gestionnaireRole}
+                >
+                  Gestionnaire
+                </Text>
+                {!!String(gestionnaire.fonction || "").trim() && (
+                  <Text
+                    style={styles.gestionnaireFonction}
+                  >
+                    {gestionnaire.fonction}
+                  </Text>
+                )}
+              </View>
+            </View>
+
+            <View
+              style={styles.gestionnaireTelRow}
+            >
+              <Ionicons
+                name="call"
+                size={14}
+                color={COLORS.grey}
+              />
+              <Text
+                style={styles.gestionnaireTel}
+              >
+                {gestionnaire.telephone}
+              </Text>
+            </View>
+
+            <View
+              style={styles.gestionnaireBtnRow}
+            >
+              <TouchableOpacity
+                style={styles.btnWhatsApp}
+                activeOpacity={0.8}
+                onPress={contacterWhatsApp}
+              >
+                <Ionicons
+                  name="logo-whatsapp"
+                  size={16}
+                  color={COLORS.white}
+                />
+                <Text
+                  style={styles.btnWhatsAppText}
+                >
+                  WhatsApp
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.btnAppel}
+                activeOpacity={0.8}
+                onPress={appelerGestionnaire}
+              >
+                <Ionicons
+                  name="call"
+                  size={16}
+                  color={COLORS.white}
+                />
+                <Text
+                  style={styles.btnAppelText}
+                >
+                  Appeler
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+
         <View
           style={styles.bottomSpace}
         />
@@ -518,6 +693,98 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     marginTop: 1
+  },
+
+  /* Gestionnaire */
+  gestionnaireCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#E6EAF0"
+  },
+  gestionnaireTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10
+  },
+  gestionnaireAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.navy,
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  gestionnaireInitiales: {
+    color: COLORS.white,
+    fontSize: 16,
+    fontWeight: "900"
+  },
+  gestionnaireNom: {
+    color: COLORS.navy,
+    fontSize: 14,
+    fontWeight: "800"
+  },
+  gestionnaireRole: {
+    color: COLORS.gold,
+    fontSize: 11,
+    fontWeight: "700",
+    marginTop: 1
+  },
+  gestionnaireFonction: {
+    color: COLORS.grey,
+    fontSize: 11,
+    marginTop: 1
+  },
+  gestionnaireTelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#EEF1F5"
+  },
+  gestionnaireTel: {
+    color: COLORS.navy,
+    fontSize: 13,
+    fontWeight: "700"
+  },
+  gestionnaireBtnRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 10
+  },
+  btnWhatsApp: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: "#25D366",
+    paddingVertical: 10,
+    borderRadius: 10
+  },
+  btnWhatsAppText: {
+    color: COLORS.white,
+    fontSize: 12,
+    fontWeight: "800"
+  },
+  btnAppel: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    backgroundColor: COLORS.navy,
+    paddingVertical: 10,
+    borderRadius: 10
+  },
+  btnAppelText: {
+    color: COLORS.white,
+    fontSize: 12,
+    fontWeight: "800"
   },
 
   emptyCard: {
