@@ -2,6 +2,7 @@ import React from "react";
 import {
   View,
   Text,
+  Image,
   TouchableOpacity,
   StyleSheet,
   StatusBar,
@@ -17,79 +18,179 @@ import { useGlobalUser } from "./global-user";
 const COLORS = {
   navyDeep: "#071D45",
   navy: "#0A2A5E",
-  navyLight: "#0F3C85",
-  blue: "#0B5ED7",
+  navyLight: "#0B3A82",
   gold: "#D9A441",
-  goldSoft: "rgba(217,164,65,0.55)",
+  goldBright: "#F2B632",
   white: "#FFFFFF",
-  muted: "#AFC0DF",
-  glass: "rgba(255,255,255,0.09)",
-  glassBorder: "rgba(255,255,255,0.20)",
-  danger: "#E53935",
+  muted: "#9AA8C7",
+  red: "#E53935",
+  softBlue: "#E6EEFB",
+  glass: "rgba(255,255,255,0.08)",
+  glassBorder: "rgba(255,255,255,0.18)",
 };
 
+// Image du bâtiment (fond du header d'accueil)
+const IMAGE_MAISON = require("../assets/images/maison2.jpg");
+
 /* ═══════════════ HELPERS ═══════════════ */
-function getInitials(name = "") {
-  return name
-    .split(" ")
-    .filter((w) => w && !w.endsWith("."))
-    .slice(0, 2)
-    .map((w) => w[0].toUpperCase())
-    .join("");
+
+// "SOUANGAH Jean" -> "Souangah"
+function formaterNom(nom = "") {
+  const premier = String(nom).trim().split(" ")[0] || "";
+  return premier.charAt(0).toUpperCase() + premier.slice(1).toLowerCase();
+}
+
+// Sexe du mandant (dans sessions) -> Monsieur / Madame
+// Accepte : "Masculin", "M", "Homme" / "Feminin", "F", "Femme"
+function civiliteDepuisSexe(sexe = "") {
+  const s = String(sexe).trim().toLowerCase();
+  if (s.startsWith("f")) return "Madame";
+  return "Monsieur";
+}
+
+// Heure actuelle -> Bonjour (00h00 - 12h59) / Bonsoir (13h00 - 23h59)
+function salutationSelonHeure() {
+  const heure = new Date().getHours();
+  if (heure >= 13) return "Bonsoir";
+  return "Bonjour";
 }
 
 /* ═══════════════ SOUS-COMPOSANTS ═══════════════ */
 
-function GlassButton({ icon, onPress, size = 40, badge }) {
+function GlassButton({ icon, onPress, size = 32 }) {
   return (
     <TouchableOpacity
-      style={[styles.glassBtn, { width: size, height: size, borderRadius: size / 2 }]}
+      style={[
+        styles.glassBtn,
+        { width: size, height: size, borderRadius: size / 2 },
+      ]}
       onPress={onPress}
       activeOpacity={0.7}
     >
-      <Ionicons name={icon} size={size * 0.52} color={COLORS.white} />
-      {badge}
+      <Ionicons
+        name={icon}
+        size={size * 0.52}
+        color={COLORS.white}
+      />
     </TouchableOpacity>
   );
 }
 
-function NotifBadge({ count }) {
-  if (!count) return null;
+// Logo : maison + 4 petites fenêtres
+function LogoMaison({ color = COLORS.gold, size = 34, fenetres = COLORS.gold }) {
+  const f = size * 0.13;
   return (
-    <View style={styles.notifBadge}>
-      <Text style={styles.notifText}>{count > 9 ? "9+" : count}</Text>
-    </View>
-  );
-}
-
-function Avatar({ initials, size = 68 }) {
-  return (
-    <View style={[styles.avatarRing, { borderRadius: (size + 10) / 2 }]}>
+    <View
+      style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
+    >
+      <Ionicons
+        name="home-outline"
+        size={size}
+        color={color}
+      />
       <View
         style={[
-          styles.avatar,
-          { width: size, height: size, borderRadius: size / 2 },
+          styles.fenetres,
+          { top: size * 0.46, width: f * 2 + 2 }
         ]}
       >
-        <Text style={[styles.avatarText, { fontSize: size * 0.32 }]}>
-          {initials}
-        </Text>
+        <View
+          style={[
+            styles.fenetre,
+            { width: f, height: f, backgroundColor: fenetres }
+          ]}
+        />
+        <View
+          style={[
+            styles.fenetre,
+            { width: f, height: f, backgroundColor: fenetres }
+          ]}
+        />
+        <View
+          style={[
+            styles.fenetre,
+            { width: f, height: f, backgroundColor: fenetres }
+          ]}
+        />
+        <View
+          style={[
+            styles.fenetre,
+            { width: f, height: f, backgroundColor: fenetres }
+          ]}
+        />
       </View>
     </View>
   );
 }
 
-function BrandMark() {
+// Bloc marque : logo + "Sidney espace immobilier" + slogan souligné d'or
+function BlocMarque() {
   return (
-    <View style={styles.brandWrap}>
-      <View style={styles.logoIcon}>
-        <Text style={styles.logoLetter}>S</Text>
+    <View
+      style={styles.marque}
+    >
+      <View
+        style={styles.marqueLigne}
+      >
+        <LogoMaison />
+        <View>
+          <Text
+            style={styles.marqueTitre}
+          >
+            Sidney espace
+          </Text>
+          <Text
+            style={styles.marqueTitre}
+          >
+            <Text
+              style={styles.marquePay}
+            >
+              immobilier
+            </Text>
+          </Text>
+        </View>
       </View>
-      <View>
-        <Text style={styles.logoTitle}>SIDNEY</Text>
-        <Text style={styles.logoSub}>ESPACE</Text>
-      </View>
+      <Text
+        style={styles.slogan}
+        numberOfLines={1}
+      >
+        Gérez votre patrimoine en toute confiance
+      </Text>
+      <LinearGradient
+        colors={[COLORS.gold, "rgba(217,164,65,0)"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={styles.sloganTrait}
+      />
     </View>
+  );
+}
+
+// Cloche + pastille rouge
+function Cloche({ count, onPress }) {
+  return (
+    <TouchableOpacity
+      style={styles.cloche}
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
+      <Ionicons
+        name="notifications-outline"
+        size={26}
+        color={COLORS.white}
+      />
+      {!!count && (
+        <View
+          style={styles.clocheBadge}
+        >
+          <Text
+            style={styles.clocheBadgeText}
+          >
+            {count > 9 ? "9+" : count}
+          </Text>
+        </View>
+      )}
+    </TouchableOpacity>
   );
 }
 
@@ -103,164 +204,481 @@ export default function Header({
   subtitle,
   showBack = false,
   onBackPress,
+  onBack,
   rightIcon,
   onRightPress,
 
   // home
-  greeting,
   name,
+  civilite,
+  sexe,
   role,
   badgeLabel,
   notifCount = 0,
   onNotifPress,
+  onSupportPress,
 }) {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const { user } = useGlobalUser();
+  const { user, sessions } = useGlobalUser();
 
   const isHome = variant === "home";
-  const displayName = name || user?.nom_prenom || "Mandant";
 
   const handleBack = () => {
     if (onBackPress) return onBackPress();
+    if (onBack) return onBack();
     if (navigation.canGoBack()) navigation.goBack();
   };
 
-  return (
-    <LinearGradient
-      colors={[COLORS.navyDeep, COLORS.navy, COLORS.navyLight]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={[
-        styles.container,
-        isHome ? styles.containerHome : styles.containerPage,
-        { paddingTop: insets.top + 10 },
-      ]}
-    >
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.navyDeep} />
+  // ─── Politesse : sexe dans sessions (priorité) → sinon prop sexe → sinon user.sexe ───
+  const sexeMandant =
+    sexe ||
+    sessions?.sexe ||
+    user?.sexe ||
+    sessions?.user?.sexe ||
+    user?.sessions?.sexe ||
+    "";
 
-      {/* ── Décor lumineux ── */}
-      <View pointerEvents="none" style={[styles.halo, styles.haloGold]} />
-      <View pointerEvents="none" style={[styles.halo, styles.haloBlue]} />
+  const titreCivilite = civilite || civiliteDepuisSexe(sexeMandant);
 
-      {isHome ? (
-        <>
-          {/* ── Barre supérieure : marque + notifications ── */}
-          <View style={styles.topRow}>
-            <BrandMark />
-            <GlassButton
-              icon="notifications-outline"
+  // ─── Salutation : Bonjour 00h00-12h59 / Bonsoir 13h00-23h59 ───
+  const salutation = salutationSelonHeure();
+
+  // Nom : prop name → sinon sessions.nom_prenom → sinon user.nom_prenom
+  const nomComplet =
+    name ||
+    sessions?.nom_prenom ||
+    user?.nom_prenom ||
+    sessions?.user?.nom_prenom ||
+    "Mandant";
+
+  // "Bonjour, Monsieur Souangah" / "Bonsoir, Madame Souangah"
+  const nomAffiche = formaterNom(nomComplet);
+  const texteBienvenue = `${salutation}, ${titreCivilite} ${nomAffiche}`;
+
+  /* ─────────────── VARIANTE ACCUEIL ─────────────── */
+  if (isHome) {
+    return (
+      <View>
+        <LinearGradient
+          colors={[COLORS.navyDeep, COLORS.navy, COLORS.navyLight]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[
+            styles.containerHome,
+            { paddingTop: insets.top + 22 },
+          ]}
+        >
+          <StatusBar
+            barStyle="light-content"
+            backgroundColor={COLORS.navyDeep}
+          />
+
+          {/* Image du bâtiment en bas à droite, fondue dans le bleu */}
+          <Image
+            source={IMAGE_MAISON}
+            style={styles.image}
+            resizeMode="cover"
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={[COLORS.navyDeep, "rgba(7,29,69,0.55)", "rgba(7,29,69,0)"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.imageFonduGauche}
+          />
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(10,42,94,0.95)", "rgba(10,42,94,0)"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 0, y: 1 }}
+            style={styles.imageFonduHaut}
+          />
+
+          {/* Ligne : marque | séparateur | Mandant + Client VIP | cloche */}
+          <View
+            style={styles.topRow}
+          >
+            <BlocMarque />
+
+            <View
+              style={styles.separateur}
+            />
+
+            <View
+              style={styles.pastilles}
+            >
+              <View
+                style={styles.pastilleMandat}
+              >
+                <Ionicons
+                  name="person"
+                  size={12}
+                  color={COLORS.white}
+                />
+                <Text
+                  style={styles.pastilleMandatText}
+                >
+                  {role || "Mandant"}
+                </Text>
+              </View>
+
+              <View
+                style={styles.pastilleVip}
+              >
+                <Ionicons
+                  name="star"
+                  size={12}
+                  color={COLORS.goldBright}
+                />
+                <Text
+                  style={styles.pastilleVipText}
+                >
+                  {badgeLabel || "Client VIP"}
+                </Text>
+              </View>
+            </View>
+
+            <Cloche
+              count={notifCount}
               onPress={onNotifPress}
-              badge={<NotifBadge count={notifCount} />}
             />
           </View>
 
-          {/* ── Bloc identité ── */}
-          <View style={styles.profileRow}>
-            <Avatar initials={getInitials(displayName)} />
+          {/* Espace en bas pour faire descendre le header */}
+          <View
+            style={styles.espaceBas}
+          />
 
-            <View style={styles.identity}>
-              {greeting ? <Text style={styles.greeting}>{greeting}</Text> : null}
-              <Text style={styles.name} numberOfLines={1}>
-                {displayName}
+          {/* Trait doré en bas (vague) */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={[COLORS.gold, COLORS.goldBright, "rgba(242,182,50,0)"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.traitBas}
+          />
+        </LinearGradient>
+
+        {/* Carte de bienvenue */}
+        <View
+          style={styles.bienvenue}
+        >
+          <LogoMaison
+            color={COLORS.navy}
+            fenetres={COLORS.gold}
+            size={36}
+          />
+
+          <View
+            style={styles.bienvenueTextes}
+          >
+            <Text
+              style={styles.bienvenueTitre}
+              numberOfLines={1}
+            >
+              {salutation},{" "}
+              <Text
+                style={styles.bienvenueNom}
+              >
+                {titreCivilite} {nomAffiche}
               </Text>
-              <Text style={styles.role}>{role || "Mandant"}</Text>
-
-              <View style={styles.vipBadge}>
-                <Ionicons name="star" size={11} color={COLORS.navyDeep} />
-                <Text style={styles.vipText}>{badgeLabel || "Client VIP"}</Text>
-              </View>
-            </View>
-          </View>
-
-          <View pointerEvents="none" style={styles.goldCurve} />
-        </>
-      ) : (
-        /* ── Variante PAGE ── */
-        <View style={styles.pageRow}>
-          <View style={styles.sideSpace}>
-            {showBack ? (
-              <GlassButton icon="chevron-back" onPress={handleBack} />
-            ) : null}
-          </View>
-
-          <View style={styles.titleWrap}>
-            <Text style={styles.title} numberOfLines={1}>
-              {title}
             </Text>
-            {subtitle ? (
-              <Text style={styles.subtitle} numberOfLines={1}>
-                {subtitle}
-              </Text>
-            ) : null}
-            <View style={styles.goldDash} />
+            <Text
+              style={styles.bienvenueSous}
+              numberOfLines={1}
+            >
+              Bienvenue sur votre espace immobilier
+            </Text>
           </View>
 
-          <View style={[styles.sideSpace, styles.sideRight]}>
-            {rightIcon ? (
-              <GlassButton icon={rightIcon} onPress={onRightPress} size={40} />
-            ) : null}
-          </View>
+          <View
+            style={styles.bienvenueSeparateur}
+          />
+
+          <TouchableOpacity
+            style={styles.supportBtn}
+            onPress={onSupportPress}
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="headset-outline"
+              size={22}
+              color={COLORS.navy}
+            />
+          </TouchableOpacity>
         </View>
-      )}
+      </View>
+    );
+  }
+
+  /* ─────────────── VARIANTE PAGE ─────────────── */
+  return (
+    <LinearGradient
+      colors={[COLORS.navyDeep, COLORS.navy]}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 0, y: 1 }}
+      style={[
+        styles.containerPage,
+        { paddingTop: insets.top + 10 },
+      ]}
+    >
+      <StatusBar
+        barStyle="light-content"
+        backgroundColor={COLORS.navyDeep}
+      />
+
+      <View
+        pointerEvents="none"
+        style={styles.halo}
+      />
+
+      <View
+        style={styles.pageRow}
+      >
+        <View
+          style={styles.sideSpace}
+        >
+          {showBack ? (
+            <GlassButton
+              icon="chevron-back"
+              onPress={handleBack}
+            />
+          ) : null}
+        </View>
+
+        <View
+          style={styles.titleWrap}
+        >
+          <Text
+            style={styles.title}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text
+              style={styles.subtitle}
+              numberOfLines={1}
+            >
+              {subtitle}
+            </Text>
+          ) : null}
+          <View
+            style={styles.goldDash}
+          />
+        </View>
+
+        <View
+          style={[styles.sideSpace, styles.sideRight]}
+        >
+          {rightIcon ? (
+            <GlassButton
+              icon={rightIcon}
+              onPress={onRightPress}
+              size={32}
+            />
+          ) : null}
+        </View>
+      </View>
     </LinearGradient>
   );
 }
 
 /* ═══════════════ STYLES ═══════════════ */
 const styles = StyleSheet.create({
-  /* Conteneurs */
-  container: {
-    paddingHorizontal: 18,
-    overflow: "hidden",
-  },
-  containerPage: {
-    paddingBottom: 28,
-  },
+  /* ───── Accueil : conteneur — DESCENDU ───── */
   containerHome: {
-    paddingBottom: 28,
-    borderBottomLeftRadius: 42,
-    borderBottomRightRadius: 42,
+    paddingHorizontal: 14,
+    paddingBottom: 36,
+    minHeight: 138,
+    overflow: "hidden",
+    borderBottomLeftRadius: 30,
+    borderBottomRightRadius: 30,
+  },
+
+  /* Image du bâtiment */
+  image: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    width: "62%",
+    height: "78%",
+  },
+  imageFonduGauche: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    width: "62%",
+    height: "78%",
+  },
+  imageFonduHaut: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    width: "62%",
+    height: "78%",
+  },
+
+  /* Ligne du haut — bien organisée */
+  topRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 6,
+  },
+
+  /* Marque */
+  marque: { flexShrink: 1 },
+  marqueLigne: { flexDirection: "row", alignItems: "center", gap: 6 },
+  marqueTitre: {
+    color: COLORS.white,
+    fontSize: 17,
+    fontWeight: "800",
+    lineHeight: 19,
+  },
+  marquePay: { color: COLORS.gold },
+  slogan: {
+    color: COLORS.white,
+    fontSize: 8,
+    fontStyle: "italic",
+    marginTop: 5,
+  },
+  sloganTrait: { height: 1.5, width: "70%", marginTop: 3, borderRadius: 1 },
+
+  /* Séparateur vertical doré — centré sur la hauteur du bloc */
+  separateur: {
+    width: 1.5,
+    height: 54,
+    marginHorizontal: 10,
+    backgroundColor: COLORS.gold,
+    opacity: 0.85,
+  },
+
+  /* Pastilles Mandant / Client VIP — même largeur, alignées */
+  pastilles: {
+    gap: 6,
+    alignItems: "stretch",
+  },
+  pastilleMandat: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    minWidth: 92,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: COLORS.gold,
+  },
+  pastilleMandatText: { color: COLORS.white, fontSize: 10, fontWeight: "800" },
+  pastilleVip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    minWidth: 92,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: "rgba(7,29,69,0.55)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.25)",
+  },
+  pastilleVipText: { color: COLORS.white, fontSize: 10, fontWeight: "800" },
+
+  /* Cloche — alignée en haut du bloc, pas collée */
+  cloche: {
+    marginLeft: "auto",
+    paddingLeft: 8,
+    paddingTop: 2,
+    alignSelf: "flex-start",
+  },
+  clocheBadge: {
+    position: "absolute",
+    top: -2,
+    right: -6,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 3,
+    backgroundColor: COLORS.red,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  clocheBadgeText: { color: COLORS.white, fontSize: 9, fontWeight: "800" },
+
+  /* Espace qui fait descendre le header */
+  espaceBas: {
+    height: 16,
+  },
+
+  /* Trait doré en bas */
+  traitBas: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 4,
+  },
+
+  /* Logo maison : petites fenêtres */
+  fenetres: {
+    position: "absolute",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 2,
+  },
+  fenetre: { borderRadius: 1 },
+
+  /* ───── Carte de bienvenue ───── */
+  bienvenue: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginHorizontal: 12,
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 20,
+    backgroundColor: COLORS.white,
     ...Platform.select({
-      android: { elevation: 12 },
+      android: { elevation: 4 },
       ios: {
-        shadowColor: "#04122E",
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.35,
-        shadowRadius: 14,
+        shadowColor: "#0A2A5E",
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.12,
+        shadowRadius: 10,
       },
     }),
   },
+  bienvenueTextes: { flex: 1 },
+  bienvenueTitre: { color: COLORS.navy, fontSize: 14 },
+  bienvenueNom: { fontWeight: "800" },
+  bienvenueSous: { color: "#5B6785", fontSize: 11, marginTop: 2 },
+  bienvenueSeparateur: { width: 1.5, height: 34, backgroundColor: "#C9D6EE" },
+  supportBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    backgroundColor: COLORS.softBlue,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 
-  /* Décor : halos lumineux */
+  /* ───── Variante PAGE ───── */
+  containerPage: {
+    paddingHorizontal: 14,
+    paddingBottom: 16,
+    overflow: "hidden",
+  },
   halo: {
     position: "absolute",
+    width: 170,
+    height: 170,
+    top: -80,
+    right: -50,
     borderRadius: 999,
-    opacity: 0.35,
+    backgroundColor: "rgba(201,162,39,0.14)",
   },
-  haloGold: {
-    width: 220,
-    height: 220,
-    top: -90,
-    right: -70,
-    backgroundColor: COLORS.goldSoft,
-  },
-  haloBlue: {
-    width: 180,
-    height: 180,
-    bottom: -80,
-    left: -60,
-    backgroundColor: "rgba(11,94,215,0.35)",
-  },
-  goldCurve: {
-    ...StyleSheet.absoluteFillObject,
-    borderBottomLeftRadius: 42,
-    borderBottomRightRadius: 42,
-    borderBottomWidth: 2,
-    borderColor: "rgba(217,164,65,0.6)",
-  },
-
-  /* Boutons verre */
   glassBtn: {
     backgroundColor: COLORS.glass,
     borderWidth: 1,
@@ -268,160 +686,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  sideSpace: {
-    width: 40,
-    height: 40,
-  },
-  sideRight: {
-    alignItems: "flex-end",
-  },
-
-  /* Variante PAGE */
-  pageRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 44,
-  },
-  titleWrap: {
-    flex: 1,
-    alignItems: "center",
-    paddingHorizontal: 8,
-  },
-  title: {
-    color: COLORS.white,
-    fontSize: 19,
-    fontWeight: "800",
-    letterSpacing: 0.3,
-  },
-  subtitle: {
-    color: COLORS.muted,
-    fontSize: 12,
-    marginTop: 2,
-  },
+  sideSpace: { width: 32, height: 32 },
+  sideRight: { alignItems: "flex-end" },
+  pageRow: { flexDirection: "row", alignItems: "center", minHeight: 34 },
+  titleWrap: { flex: 1, alignItems: "center", paddingHorizontal: 6 },
+  title: { color: COLORS.white, fontSize: 15, fontWeight: "800", letterSpacing: 0.2 },
+  subtitle: { color: COLORS.muted, fontSize: 10, marginTop: 1 },
   goldDash: {
-    width: 26,
-    height: 3,
+    width: 20,
+    height: 2.5,
     borderRadius: 2,
     backgroundColor: COLORS.gold,
-    marginTop: 6,
-  },
-
-  /* Variante HOME — barre supérieure */
-  topRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 18,
-  },
-  brandWrap: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  logoIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: COLORS.gold,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  logoLetter: {
-    color: COLORS.navyDeep,
-    fontSize: 18,
-    fontWeight: "900",
-  },
-  logoTitle: {
-    color: COLORS.white,
-    fontSize: 14,
-    fontWeight: "900",
-    letterSpacing: 1.5,
-    lineHeight: 16,
-  },
-  logoSub: {
-    color: COLORS.gold,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 3,
-    lineHeight: 12,
-  },
-
-  /* Variante HOME — identité */
-  profileRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  avatarRing: {
-    padding: 3,
-    borderWidth: 2,
-    borderColor: COLORS.white,
-  },
-  avatar: {
-    backgroundColor: COLORS.blue,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: {
-    color: COLORS.white,
-    fontWeight: "800",
-  },
-  identity: {
-    flex: 1,
-    marginLeft: 14,
-  },
-  greeting: {
-    color: COLORS.muted,
-    fontSize: 12,
-    marginBottom: 2,
-  },
-  name: {
-    color: COLORS.white,
-    fontSize: 19,
-    fontWeight: "800",
-    letterSpacing: 0.2,
-  },
-  role: {
-    color: COLORS.muted,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  vipBadge: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    marginTop: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-    backgroundColor: COLORS.gold,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.35)",
-  },
-  vipText: {
-    color: COLORS.navyDeep,
-    fontSize: 12,
-    fontWeight: "800",
-  },
-
-  /* Notifications */
-  notifBadge: {
-    position: "absolute",
-    top: -3,
-    right: -3,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 4,
-    backgroundColor: COLORS.danger,
-    borderWidth: 2,
-    borderColor: COLORS.navyDeep,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  notifText: {
-    color: COLORS.white,
-    fontSize: 9,
-    fontWeight: "800",
+    marginTop: 4,
   },
 });

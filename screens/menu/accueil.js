@@ -75,12 +75,15 @@ const libellePeriode = (periode) => {
   return `${moisNoms[mois - 1]} ${annee}`;
 };
 
-// "0101513030" -> "225101513030" | "+225 01 01 51 30 30" -> "2250101513030"
+// Le numéro reste tel qu'il est en BDD, on enlève juste les espaces / + / tirets
+// "0101513030" -> "2250101513030"
+// "+225 01 01 51 30 30" -> "2250101513030"
+// "2250101513030" -> "2250101513030" (inchangé)
+// "225101513030" -> "225101513030" (inchangé)
 const nettoyerTelephone = (telephone) => {
   const tel = String(telephone || "").replace(/[^0-9]/g, "");
   if (!tel) return "";
   if (tel.startsWith("225")) return tel;
-  if (tel.startsWith("0")) return "225" + tel.slice(1);
   return "225" + tel;
 };
 
@@ -164,7 +167,7 @@ export default function Accueil({ navigation }) {
     setPeriode(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
   };
 
-  // ─── Appel direct ───
+  // ─── Appel direct : numéro tel qu'il est en BDD ───
   const appelerGestionnaire = async () => {
     const tel = String(gestionnaire?.telephone || "").trim();
     if (!tel) {
@@ -180,7 +183,7 @@ export default function Accueil({ navigation }) {
     }
   };
 
-  // ─── WhatsApp : https://wa.me/225... sans +, fallback api.whatsapp.com ───
+  // ─── WhatsApp : https://wa.me/225... sans +, le 0 devant est gardé ───
   const contacterWhatsApp = async () => {
     const telNettoye = nettoyerTelephone(gestionnaire?.telephone);
     if (!telNettoye) {
@@ -189,10 +192,9 @@ export default function Accueil({ navigation }) {
     }
     const message = encodeURIComponent(`Bonjour ${gestionnaire?.nom_prenom || ""}, je suis mandant, je voudrais des informations sur mes biens.`);
     const urlWa = `https://wa.me/${telNettoye}?text=${message}`;
-    const ok = await Linking.canOpenURL(urlWa);
-    if (ok) {
-      Linking.openURL(urlWa);
-    } else {
+    try {
+      await Linking.openURL(urlWa);
+    } catch (e) {
       Linking.openURL(`https://api.whatsapp.com/send?phone=${telNettoye}&text=${message}`);
     }
   };
@@ -469,15 +471,9 @@ export default function Accueil({ navigation }) {
                 <Text
                   style={styles.gestionnaireRole}
                 >
-                  Gestionnaire
+                  Gestionnaire Mandant
                 </Text>
-                {!!String(gestionnaire.fonction || "").trim() && (
-                  <Text
-                    style={styles.gestionnaireFonction}
-                  >
-                    {gestionnaire.fonction}
-                  </Text>
-                )}
+                
               </View>
             </View>
 
