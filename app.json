@@ -1,3 +1,4 @@
+
 {
   "expo": {
     "name": "app-mandant",
@@ -6,10 +7,15 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sidneyespace.mandant"
     },
+
     "android": {
+      "package": "com.sidneyespace.mandant",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -17,8 +23,19 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       }
     },
+
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+
+    "plugins": [
+      "expo-notifications"
+    ],
+
+    "extra": {
+      "eas": {
+        "projectId": "938d4892-5348-4ed1-bdb6-2f18dd5e296a"
+      }
     }
   }
 }

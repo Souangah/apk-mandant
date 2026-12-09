@@ -1,4 +1,8 @@
-import React from "react";
+import React, {
+  useState,
+  useEffect,
+  useCallback
+} from "react";
 import {
   View,
   Text,
@@ -32,9 +36,11 @@ const COLORS = {
 // Image du bâtiment (fond du header d'accueil)
 const IMAGE_MAISON = require("../assets/images/maison2.jpg");
 
+const API_NOTIFICATIONS = "https://sidney-espace.sidneyespace.com/api/liste-notifications.php";
+
 /* ═══════════════ HELPERS ═══════════════ */
 
-// "SOUANGAH Jean" -> "Souangah"
+
 function formaterNom(nom = "") {
   const premier = String(nom).trim().split(" ")[0] || "";
   return premier.charAt(0).toUpperCase() + premier.slice(1).toLowerCase();
@@ -197,9 +203,9 @@ function Cloche({ count, onPress }) {
 /* ═══════════════ COMPOSANT PRINCIPAL ═══════════════ */
 
 export default function Header({
-  variant = "page", // "home" | "page"
+  variant = "page", // "home" | "page" | "back"
 
-  // page
+  // page / back
   title,
   subtitle,
   showBack = false,
@@ -214,7 +220,7 @@ export default function Header({
   sexe,
   role,
   badgeLabel,
-  notifCount = 0,
+  notifCount = null, // null = le Header récupère lui-même le nombre de non lues
   onNotifPress,
   onSupportPress,
 }) {
@@ -222,12 +228,51 @@ export default function Header({
   const navigation = useNavigation();
   const { user, sessions } = useGlobalUser();
 
+  // "back" = variante page AVEC bouton retour
   const isHome = variant === "home";
+  const isBack = variant === "back";
+  const afficherRetour = isBack || showBack;
 
   const handleBack = () => {
     if (onBackPress) return onBackPress();
     if (onBack) return onBack();
     if (navigation.canGoBack()) navigation.goBack();
+  };
+
+  // ─── Compteur de notifications non lues ───
+  // Si l'écran ne passe pas notifCount, le Header le charge lui-même.
+  const [nonLuesInterne, setNonLuesInterne] = useState(0);
+
+  const chargerNonLues = useCallback(async () => {
+    if (!user?.matricule) return;
+    try {
+      const res = await fetch(`${API_NOTIFICATIONS}?mandant=${encodeURIComponent(user.matricule)}`);
+      const data = await res.json().catch(() => null);
+      if (data?.success) setNonLuesInterne(data.non_lues || 0);
+    } catch (e) {
+      console.log("Erreur compteur notifications :", e);
+    }
+  }, [user?.matricule]);
+
+  useEffect(() => {
+    if (notifCount !== null) return;
+    chargerNonLues();
+  }, [notifCount, chargerNonLues]);
+
+  // Recharger le compteur à chaque fois qu'on revient sur l'écran
+  useEffect(() => {
+    if (notifCount !== null) return;
+    const unsubscribe = navigation.addListener("focus", () => {
+      chargerNonLues();
+    });
+    return unsubscribe;
+  }, [navigation, notifCount, chargerNonLues]);
+
+  const compteurAffiche = notifCount !== null ? notifCount : nonLuesInterne;
+
+  const handleNotif = () => {
+    if (onNotifPress) return onNotifPress();
+    navigation.navigate("ListeNotification");
   };
 
   // ─── Politesse : sexe dans sessions (priorité) → sinon prop sexe → sinon user.sexe ───
@@ -340,8 +385,8 @@ export default function Header({
             </View>
 
             <Cloche
-              count={notifCount}
-              onPress={onNotifPress}
+              count={compteurAffiche}
+              onPress={handleNotif}
             />
           </View>
 
@@ -412,7 +457,7 @@ export default function Header({
     );
   }
 
-  /* ─────────────── VARIANTE PAGE ─────────────── */
+  /* ─────────────── VARIANTE PAGE / BACK ─────────────── */
   return (
     <LinearGradient
       colors={[COLORS.navyDeep, COLORS.navy]}
@@ -439,7 +484,7 @@ export default function Header({
         <View
           style={styles.sideSpace}
         >
-          {showBack ? (
+          {afficherRetour ? (
             <GlassButton
               icon="chevron-back"
               onPress={handleBack}

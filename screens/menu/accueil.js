@@ -1,7 +1,8 @@
 import React, {
   useState,
   useEffect,
-  useCallback
+  useCallback,
+  useRef
 } from "react";
 import {
   View,
@@ -18,6 +19,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import Header from "../../config/header";
 import { useGlobalUser } from "../../config/global-user";
+import { enregistrerTokenPush } from "../../service/notification";
 
 const COLORS = {
   navy: "#0A2A5E",
@@ -75,11 +77,6 @@ const libellePeriode = (periode) => {
   return `${moisNoms[mois - 1]} ${annee}`;
 };
 
-// Le numéro reste tel qu'il est en BDD, on enlève juste les espaces / + / tirets
-// "0101513030" -> "2250101513030"
-// "+225 01 01 51 30 30" -> "2250101513030"
-// "2250101513030" -> "2250101513030" (inchangé)
-// "225101513030" -> "225101513030" (inchangé)
 const nettoyerTelephone = (telephone) => {
   const tel = String(telephone || "").replace(/[^0-9]/g, "");
   if (!tel) return "";
@@ -87,7 +84,6 @@ const nettoyerTelephone = (telephone) => {
   return "225" + tel;
 };
 
-// "KOUADIO Jean Marc" -> "KJ"
 const initiales = (nom) => {
   const mots = String(nom || "").trim().split(/\s+/).filter(Boolean);
   if (mots.length === 0) return "?";
@@ -108,6 +104,21 @@ export default function Accueil({ navigation }) {
   const [gestionnaire, setGestionnaire] = useState(null);
   const [chargement, setChargement] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Évite d'envoyer le token 2 fois (StrictMode / re-render)
+  const tokenEnvoye = useRef(false);
+
+  // ─── ENREGISTREMENT DU TOKEN PUSH — une seule fois après connexion ───
+  useEffect(() => {
+    if (!user?.matricule) {
+      return;
+    }
+    if (tokenEnvoye.current) {
+      return;
+    }
+    tokenEnvoye.current = true;
+    enregistrerTokenPush(user.matricule);
+  }, [user?.matricule]);
 
   const chargerAccueil = useCallback(async () => {
     if (!user?.matricule && !user?.nom_prenom) {
@@ -204,12 +215,13 @@ export default function Accueil({ navigation }) {
       style={styles.screen}
     >
       {/* ───── HEADER ───── */}
+      {/* PAS de notifCount={2} : le Header récupère lui-même le vrai nombre de non lues */}
+      {/* PAS de onNotifPress : la cloche va toujours sur ListeNotification */}
       <Header
         variant="home"
         role="Mandant"
         badgeLabel="Client VIP"
-        notifCount={2}
-        onNotifPress={() => navigation.navigate("Travaux")}
+        onSupportPress={() => navigation.navigate("Support")}
       />
 
       <ScrollView
@@ -473,7 +485,7 @@ export default function Accueil({ navigation }) {
                 >
                   Gestionnaire Mandant
                 </Text>
-                
+
               </View>
             </View>
 
