@@ -238,7 +238,7 @@ export default function NouvelleReclamation({ navigation, route }) {
       const data = await res.json().catch(() => null);
 
       if (data?.success) {
-        Alert.alert("Envoyée", `Ta réclamation N° ${data.ordre || ""} a été enregistrée.`, [
+        Alert.alert("Envoyée", `Ta réclamation  a été enregistrée.`, [
           { text: "OK", onPress: () => navigation.goBack() }
         ]);
       } else {

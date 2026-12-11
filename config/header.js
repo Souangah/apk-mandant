@@ -36,7 +36,7 @@ const COLORS = {
 // Image du bâtiment (fond du header d'accueil)
 const IMAGE_MAISON = require("../assets/images/maison2.jpg");
 
-const API_NOTIFICATIONS = "https://sidney-espace.sidneyespace.com/api/liste-notifications.php";
+const API_NOTIFICATIONS = "https://sidney-espace.sidneyespace.com/api/liste-notification.php";
 
 /* ═══════════════ HELPERS ═══════════════ */
 

@@ -13,9 +13,20 @@ import {
   ActivityIndicator,
   RefreshControl,
   Linking,
-  Alert
+  Alert,
+  Pressable
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import Animated, {
+  FadeInDown,
+  FadeInUp,
+  ZoomIn,
+  SlideInRight,
+  Layout,
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring
+} from "react-native-reanimated";
 
 import Header from "../../config/header";
 import { useGlobalUser } from "../../config/global-user";
@@ -38,6 +49,9 @@ const API_PATRIMOINE = "https://sidney-espace.sidneyespace.com/api/patrimoine.ph
 const API_REVENUS = "https://sidney-espace.sidneyespace.com/api/revenus.php";
 const API_VERSEMENT = "https://sidney-espace.sidneyespace.com/api/versement.php";
 const API_GESTIONNAIRE = "https://sidney-espace.sidneyespace.com/api/gestionnaire.php";
+const API_FACTURES_ATTENTE = "https://sidney-espace.sidneyespace.com/api/factures-en-attente.php";
+const API_FACTURES_VALIDEES = "https://sidney-espace.sidneyespace.com/api/factures-validees.php";
+const API_FIN_BAIL = "https://sidney-espace.sidneyespace.com/api/fin-bail-en-attente.php";
 
 // "2026-10" -> "octobre 2026" | "10-2026" -> "octobre 2026"
 const libellePeriode = (periode) => {
@@ -91,6 +105,141 @@ const initiales = (nom) => {
   return (mots[0][0] + mots[1][0]).toUpperCase();
 };
 
+// ── Wrapper section : entrée ressort + fondu ──
+function SectionAnimee({ delay, children }) {
+  return (
+    <Animated.View
+      entering={FadeInDown
+        .springify()
+        .damping(18)
+        .stiffness(110)
+        .mass(0.9)
+        .delay(delay)}
+      layout={Layout.springify()}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+// ── Carte compteur : zoom + ressort au toucher ──
+function CarteCompteur({ icone, couleur, fond, valeur, label, sousLabel, ecran, navigation, index }) {
+  const echelle = useSharedValue(1);
+  const rotation = useSharedValue(0);
+
+  const styleAnime = useAnimatedStyle(() => ({
+    transform: [
+      { scale: echelle.value },
+      { rotate: `${rotation.value}deg` }
+    ]
+  }));
+
+  return (
+    <Animated.View
+      entering={ZoomIn
+        .springify()
+        .damping(15)
+        .stiffness(140)
+        .delay(350 + index * 130)}
+      layout={Layout.springify()}
+      style={styleAnime}
+    >
+      <Pressable
+        style={[styles.compteurCard, { borderTopColor: couleur }]}
+        onPress={() => navigation.navigate(ecran)}
+        onPressIn={() => {
+          echelle.value = withSpring(0.92, { damping: 10, stiffness: 280 });
+          rotation.value = withSpring(-1.5, { damping: 10, stiffness: 280 });
+        }}
+        onPressOut={() => {
+          echelle.value = withSpring(1, { damping: 10, stiffness: 280 });
+          rotation.value = withSpring(0, { damping: 10, stiffness: 280 });
+        }}
+      >
+        <View
+          style={[styles.compteurIcon, { backgroundColor: fond }]}
+        >
+          <Ionicons
+            name={icone}
+            size={17}
+            color={couleur}
+          />
+        </View>
+        <Text
+          style={styles.compteurValeur}
+        >
+          {valeur}
+        </Text>
+        <Text
+          style={styles.compteurLabel}
+          numberOfLines={2}
+        >
+          {label}
+        </Text>
+        <Text
+          style={styles.compteurSousLabel}
+          numberOfLines={1}
+        >
+          {sousLabel} →
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+// ── Carte patrimoine : zoom en cascade + ressort au toucher ──
+function CartePatrimoine({ valeur, label, icone, couleur, fond, index, onPress }) {
+  const echelle = useSharedValue(1);
+
+  const styleAnime = useAnimatedStyle(() => ({
+    transform: [{ scale: echelle.value }]
+  }));
+
+  return (
+    <Animated.View
+      entering={ZoomIn
+        .springify()
+        .damping(16)
+        .stiffness(150)
+        .delay(150 + index * 70)}
+      layout={Layout.springify()}
+      style={styleAnime}
+    >
+      <Pressable
+        style={styles.statItem}
+        onPress={onPress}
+        onPressIn={() => {
+          echelle.value = withSpring(0.92, { damping: 10, stiffness: 300 });
+        }}
+        onPressOut={() => {
+          echelle.value = withSpring(1, { damping: 10, stiffness: 300 });
+        }}
+      >
+        <View
+          style={[styles.statIcon, { backgroundColor: fond }]}
+        >
+          <Ionicons
+            name={icone}
+            size={15}
+            color={couleur}
+          />
+        </View>
+        <Text
+          style={styles.statValue}
+        >
+          {valeur}
+        </Text>
+        <Text
+          style={styles.statLabel}
+          numberOfLines={2}
+        >
+          {label}
+        </Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 export default function Accueil({ navigation }) {
   const { user } = useGlobalUser();
 
@@ -102,8 +251,19 @@ export default function Accueil({ navigation }) {
   const [revenus, setRevenus] = useState(null);
   const [versement, setVersement] = useState(null);
   const [gestionnaire, setGestionnaire] = useState(null);
+  const [compteurs, setCompteurs] = useState({
+    facturesAttente: 0,
+    facturesValidees: 0,
+    finsBail: 0
+  });
   const [chargement, setChargement] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Effet ressort sur la carte revenu au changement de période
+  const echelleRevenu = useSharedValue(1);
+  const styleRevenu = useAnimatedStyle(() => ({
+    transform: [{ scale: echelleRevenu.value }]
+  }));
 
   // Évite d'envoyer le token 2 fois (StrictMode / re-render)
   const tokenEnvoye = useRef(false);
@@ -130,18 +290,32 @@ export default function Accueil({ navigation }) {
     try {
       const base = `matricule=${encodeURIComponent(user.matricule || "")}&nom_prenom=${encodeURIComponent(user.nom_prenom || "")}`;
 
-      // ─── 4 API en parallèle ───
-      const [resPatrimoine, resRevenus, resVersement, resGestionnaire] = await Promise.all([
+      // ─── 7 API en parallèle ───
+      const [
+        resPatrimoine,
+        resRevenus,
+        resVersement,
+        resGestionnaire,
+        resFacturesAttente,
+        resFacturesValidees,
+        resFinBail
+      ] = await Promise.all([
         fetch(`${API_PATRIMOINE}?${base}`),
         fetch(`${API_REVENUS}?${base}&periode=${encodeURIComponent(periode)}`),
         fetch(`${API_VERSEMENT}?${base}`),
-        fetch(`${API_GESTIONNAIRE}?${base}`)
+        fetch(`${API_GESTIONNAIRE}?${base}`),
+        fetch(`${API_FACTURES_ATTENTE}?matricule=${encodeURIComponent(user.matricule || "")}`),
+        fetch(`${API_FACTURES_VALIDEES}?matricule=${encodeURIComponent(user.matricule || "")}`),
+        fetch(`${API_FIN_BAIL}?matricule=${encodeURIComponent(user.matricule || "")}`)
       ]);
 
       const dataPatrimoine = await resPatrimoine.json();
       const dataRevenus = await resRevenus.json();
       const dataVersement = await resVersement.json();
       const dataGestionnaire = await resGestionnaire.json();
+      const dataFacturesAttente = await resFacturesAttente.json().catch(() => ({}));
+      const dataFacturesValidees = await resFacturesValidees.json().catch(() => ({}));
+      const dataFinBail = await resFinBail.json().catch(() => ({}));
 
       if (dataPatrimoine.success) {
         setPatrimoine(dataPatrimoine.patrimoine);
@@ -158,6 +332,19 @@ export default function Accueil({ navigation }) {
       if (dataGestionnaire.success) {
         setGestionnaire(dataGestionnaire.gestionnaire);
       }
+
+      // ─── Compteurs : nombre d'éléments retournés par chaque API ───
+      setCompteurs({
+        facturesAttente: Array.isArray(dataFacturesAttente.factures)
+          ? dataFacturesAttente.factures.length
+          : 0,
+        facturesValidees: Array.isArray(dataFacturesValidees.factures)
+          ? dataFacturesValidees.factures.length
+          : 0,
+        finsBail: Array.isArray(dataFinBail.fins_bail)
+          ? dataFinBail.fins_bail.length
+          : 0
+      });
     } catch (e) {
       console.log("Erreur accueil :", e);
     } finally {
@@ -172,6 +359,10 @@ export default function Accueil({ navigation }) {
 
   // Mois précédent (-1) / suivant (+1)
   const changerPeriode = (delta) => {
+    // Petit rebond quand on change de mois
+    echelleRevenu.value = withSpring(0.97, { damping: 12, stiffness: 250 }, () => {
+      echelleRevenu.value = withSpring(1, { damping: 12, stiffness: 250 });
+    });
     const [a, m] = periode.split("-").map(Number);
     const d = new Date(a, m - 1 + delta, 1);
     setChargement(true);
@@ -214,9 +405,6 @@ export default function Accueil({ navigation }) {
     <View
       style={styles.screen}
     >
-      {/* ───── HEADER ───── */}
-      {/* PAS de notifCount={2} : le Header récupère lui-même le vrai nombre de non lues */}
-      {/* PAS de onNotifPress : la cloche va toujours sur ListeNotification */}
       <Header
         variant="home"
         role="Mandant"
@@ -238,311 +426,386 @@ export default function Accueil({ navigation }) {
           />
         }
       >
-        {/* ───── CARTE REVENU = MONTANT DES LOYERS DE LA PÉRIODE ───── */}
-        <View
-          style={styles.cardNavy}
+        {/* ───── CARTE REVENU ───── */}
+        <Animated.View
+          entering={FadeInDown
+            .springify()
+            .damping(18)
+            .stiffness(110)
+            .mass(0.9)}
+          style={styleRevenu}
         >
           <View
-            style={styles.cardTop}
+            style={styles.cardNavy}
           >
             <View
-              style={styles.coin}
+              style={styles.cardTop}
             >
-              <Ionicons
-                name="cash"
-                size={20}
-                color={COLORS.white}
-              />
-            </View>
-            <View
-              style={styles.flex1}
-            >
-              <Text
-                style={styles.cardLabel}
+              <Animated.View
+                entering={ZoomIn
+                  .springify()
+                  .damping(12)
+                  .stiffness(200)
+                  .delay(150)}
+                style={styles.coin}
               >
-                Revenu des loyers
-              </Text>
-
-              <View
-                style={styles.periodRow}
-              >
-                <TouchableOpacity
-                  onPress={() => changerPeriode(-1)}
-                  hitSlop={10}
-                >
-                  <Ionicons
-                    name="chevron-back"
-                    size={15}
-                    color={COLORS.white}
-                  />
-                </TouchableOpacity>
-                <Text
-                  style={styles.periodText}
-                >
-                  {libellePeriode(periode)}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => changerPeriode(1)}
-                  hitSlop={10}
-                >
-                  <Ionicons
-                    name="chevron-forward"
-                    size={15}
-                    color={COLORS.white}
-                  />
-                </TouchableOpacity>
-              </View>
-
-              {chargement ? (
-                <ActivityIndicator
+                <Ionicons
+                  name="cash"
+                  size={17}
                   color={COLORS.white}
-                  style={{ alignSelf: "flex-start", marginTop: 6 }}
                 />
-              ) : (
-                <Text
-                  style={styles.cardAmount}
-                >
-                  {Number(revenus?.total_attendu || 0).toLocaleString("fr-FR")} F CFA
-                </Text>
-              )}
-
-              <Text
-                style={styles.cardSub}
+              </Animated.View>
+              <View
+                style={styles.flex1}
               >
-                {revenus?.nombre_loyers || 0} loyer(s) • Payé : {Number(revenus?.total_paye || 0).toLocaleString("fr-FR")} F • Reste : {Number(revenus?.total_reste || 0).toLocaleString("fr-FR")} F
-              </Text>
+                <Text
+                  style={styles.cardLabel}
+                >
+                  Revenu des loyers
+                </Text>
+
+                <View
+                  style={styles.periodRow}
+                >
+                  <TouchableOpacity
+                    onPress={() => changerPeriode(-1)}
+                    hitSlop={10}
+                  >
+                    <Ionicons
+                      name="chevron-back"
+                      size={13}
+                      color={COLORS.white}
+                    />
+                  </TouchableOpacity>
+                  <Text
+                    style={styles.periodText}
+                  >
+                    {libellePeriode(periode)}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => changerPeriode(1)}
+                    hitSlop={10}
+                  >
+                    <Ionicons
+                      name="chevron-forward"
+                      size={13}
+                      color={COLORS.white}
+                    />
+                  </TouchableOpacity>
+                </View>
+
+                {chargement ? (
+                  <ActivityIndicator
+                    color={COLORS.white}
+                    style={{ alignSelf: "flex-start", marginTop: 5 }}
+                  />
+                ) : (
+                  <Animated.Text
+                    entering={FadeInUp
+                      .springify()
+                      .damping(16)
+                      .stiffness(150)
+                      .delay(200)}
+                    style={styles.cardAmount}
+                  >
+                    {Number(revenus?.total_attendu || 0).toLocaleString("fr-FR")} F CFA
+                  </Animated.Text>
+                )}
+
+                <Text
+                  style={styles.cardSub}
+                >
+                  {revenus?.nombre_loyers || 0} loyer(s) • Payé : {Number(revenus?.total_paye || 0).toLocaleString("fr-FR")} F • Reste : {Number(revenus?.total_reste || 0).toLocaleString("fr-FR")} F
+                </Text>
+              </View>
             </View>
           </View>
-        </View>
+        </Animated.View>
 
-        {/* ───── MON PATRIMOINE - SCROLL HORIZONTAL ───── */}
-        <Text
-          style={styles.sectionTitle}
+        {/* ───── MON PATRIMOINE ───── */}
+        <SectionAnimee
+          delay={120}
         >
-          Mon patrimoine
-        </Text>
-
-        {chargement ? (
-          <ActivityIndicator
-            color={COLORS.navy}
-          />
-        ) : (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.statsRow}
+          <Text
+            style={styles.sectionTitle}
           >
-            {[
-              { value: patrimoine?.total_mandats || 0, label: "Mandats", icon: "document-text", color: COLORS.navy, bg: "#EAF2FF" },
-              { value: patrimoine?.total_locaux || 0, label: "Locaux", icon: "business", color: COLORS.blue, bg: "#EAF2FF" },
-              { value: patrimoine?.vacant || 0, label: "Vacant", icon: "home", color: COLORS.orange, bg: "#FEF3E2" },
-              { value: patrimoine?.occupe || 0, label: "Occupé", icon: "key", color: COLORS.gold, bg: "#FDF3DD" },
-              { value: patrimoine?.reserve || 0, label: "Réservé", icon: "bookmark", color: COLORS.purple, bg: "#F0EBFF" },
-              { value: patrimoine?.inactif || 0, label: "Inactif", icon: "ban", color: COLORS.grey, bg: "#EEF1F6" }
-            ].map((s) => (
-              <TouchableOpacity
-                key={s.label}
-                style={styles.statItem}
-                activeOpacity={0.8}
-                onPress={() => navigation.navigate("Patrimoine")}
-              >
-                <View
-                  style={[styles.statIcon, { backgroundColor: s.bg }]}
-                >
-                  <Ionicons
-                    name={s.icon}
-                    size={18}
-                    color={s.color}
-                  />
-                </View>
-                <Text
-                  style={styles.statValue}
-                >
-                  {s.value}
-                </Text>
-                <Text
-                  style={styles.statLabel}
-                  numberOfLines={2}
-                >
-                  {s.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        )}
+            Mon patrimoine
+          </Text>
+
+          {chargement ? (
+            <ActivityIndicator
+              color={COLORS.navy}
+            />
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.statsRow}
+            >
+              {[
+                { value: patrimoine?.total_mandats || 0, label: "Mandats", icon: "document-text", color: COLORS.navy, bg: "#EAF2FF" },
+                { value: patrimoine?.total_locaux || 0, label: "Locaux", icon: "business", color: COLORS.blue, bg: "#EAF2FF" },
+                { value: patrimoine?.vacant || 0, label: "Vacant", icon: "home", color: COLORS.orange, bg: "#FEF3E2" },
+                { value: patrimoine?.occupe || 0, label: "Occupé", icon: "key", color: COLORS.gold, bg: "#FDF3DD" },
+                { value: patrimoine?.reserve || 0, label: "Réservé", icon: "bookmark", color: COLORS.purple, bg: "#F0EBFF" },
+                { value: patrimoine?.inactif || 0, label: "Inactif", icon: "ban", color: COLORS.grey, bg: "#EEF1F6" }
+              ].map((s, index) => (
+                <CartePatrimoine
+                  key={s.label}
+                  index={index}
+                  valeur={s.value}
+                  label={s.label}
+                  icone={s.icon}
+                  couleur={s.color}
+                  fond={s.bg}
+                  onPress={() => navigation.navigate("Patrimoine")}
+                />
+              ))}
+            </ScrollView>
+          )}
+        </SectionAnimee>
 
         {/* ───── DERNIER VERSEMENT ───── */}
-        <Text
-          style={styles.sectionTitle}
+        <SectionAnimee
+          delay={220}
         >
-          Dernier versement
-        </Text>
+          <Text
+            style={styles.sectionTitle}
+          >
+            Dernier versement
+          </Text>
 
-        {chargement ? (
-          <ActivityIndicator
-            color={COLORS.navy}
-          />
-        ) : !versement ? (
-          <View
-            style={styles.emptyCard}
-          >
-            <Text
-              style={styles.emptyText}
-            >
-              Aucun versement reçu pour le moment.
-            </Text>
-          </View>
-        ) : (
-          <TouchableOpacity
-            style={styles.versementCard}
-            activeOpacity={0.8}
-            onPress={() => navigation.navigate("Versement")}
-          >
-            <View
-              style={styles.versementIcon}
-            >
-              <Ionicons
-                name="wallet"
-                size={18}
-                color={COLORS.white}
-              />
-            </View>
-            <View
-              style={styles.flex1}
-            >
-              <Text
-                style={styles.versementAmount}
-              >
-                {Number(versement.montant_total || 0).toLocaleString("fr-FR")} F CFA
-              </Text>
-              <Text
-                style={styles.versementDate}
-              >
-                {versement.date}
-              </Text>
-              <Text
-                style={styles.versementPeriode}
-              >
-                {versement.periode}
-              </Text>
-            </View>
-            <Ionicons
-              name="chevron-forward"
-              size={16}
-              color={COLORS.grey}
+          {chargement ? (
+            <ActivityIndicator
+              color={COLORS.navy}
             />
-          </TouchableOpacity>
-        )}
-
-        {/* ───── MON GESTIONNAIRE ───── */}
-        <Text
-          style={styles.sectionTitle}
-        >
-          Mon gestionnaire
-        </Text>
-
-        {chargement ? (
-          <ActivityIndicator
-            color={COLORS.navy}
-          />
-        ) : !gestionnaire ? (
-          <View
-            style={styles.emptyCard}
-          >
-            <Text
-              style={styles.emptyText}
-            >
-              Aucun gestionnaire affecté pour le moment.
-            </Text>
-          </View>
-        ) : (
-          <View
-            style={styles.gestionnaireCard}
-          >
+          ) : !versement ? (
             <View
-              style={styles.gestionnaireTop}
+              style={styles.emptyCard}
+            >
+              <Text
+                style={styles.emptyText}
+              >
+                Aucun versement reçu pour le moment.
+              </Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={styles.versementCard}
+              activeOpacity={0.8}
+              onPress={() => navigation.navigate("Versement")}
             >
               <View
-                style={styles.gestionnaireAvatar}
+                style={styles.versementIcon}
               >
-                <Text
-                  style={styles.gestionnaireInitiales}
-                >
-                  {initiales(gestionnaire.nom_prenom)}
-                </Text>
+                <Ionicons
+                  name="wallet"
+                  size={15}
+                  color={COLORS.white}
+                />
               </View>
               <View
                 style={styles.flex1}
               >
                 <Text
-                  style={styles.gestionnaireNom}
-                  numberOfLines={2}
+                  style={styles.versementAmount}
                 >
-                  {gestionnaire.nom_prenom}
+                  {Number(versement.montant_total || 0).toLocaleString("fr-FR")} F CFA
                 </Text>
                 <Text
-                  style={styles.gestionnaireRole}
+                  style={styles.versementDate}
                 >
-                  Gestionnaire Mandant
+                  {versement.date}
                 </Text>
-
+                <Text
+                  style={styles.versementPeriode}
+                >
+                  {versement.periode}
+                </Text>
               </View>
-            </View>
-
-            <View
-              style={styles.gestionnaireTelRow}
-            >
               <Ionicons
-                name="call"
+                name="chevron-forward"
                 size={14}
                 color={COLORS.grey}
               />
+            </TouchableOpacity>
+          )}
+        </SectionAnimee>
+
+        {/* ───── APERÇU ───── */}
+        <SectionAnimee
+          delay={320}
+        >
+          <Text
+            style={styles.sectionTitle}
+          >
+            Aperçu
+          </Text>
+
+          {chargement ? (
+            <ActivityIndicator
+              color={COLORS.navy}
+            />
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.compteursRow}
+            >
+              <CarteCompteur
+                index={0}
+                icone="receipt-outline"
+                couleur={COLORS.orange}
+                fond="#FEF3E2"
+                valeur={compteurs.facturesAttente}
+                label="Factures en attente"
+                sousLabel="Voir les factures"
+                ecran="FacturesEnAttente"
+                navigation={navigation}
+              />
+              <CarteCompteur
+                index={1}
+                icone="checkmark-circle-outline"
+                couleur={COLORS.green}
+                fond="#E8F5E9"
+                valeur={compteurs.facturesValidees}
+                label="Factures validées"
+                sousLabel="Voir les factures"
+                ecran="FacturesValidees"
+                navigation={navigation}
+              />
+              <CarteCompteur
+                index={2}
+                icone="log-out-outline"
+                couleur={COLORS.purple}
+                fond="#F0EBFF"
+                valeur={compteurs.finsBail}
+                label="Fins de bail en attente"
+                sousLabel="Voir les départs"
+                ecran="FinBailEnAttente"
+                navigation={navigation}
+              />
+            </ScrollView>
+          )}
+        </SectionAnimee>
+
+        {/* ───── MON GESTIONNAIRE ───── */}
+        <SectionAnimee
+          delay={420}
+        >
+          <Text
+            style={styles.sectionTitle}
+          >
+            Mon gestionnaire
+          </Text>
+
+          {chargement ? (
+            <ActivityIndicator
+              color={COLORS.navy}
+            />
+          ) : !gestionnaire ? (
+            <View
+              style={styles.emptyCard}
+            >
               <Text
-                style={styles.gestionnaireTel}
+                style={styles.emptyText}
               >
-                {gestionnaire.telephone}
+                Aucun gestionnaire affecté pour le moment.
               </Text>
             </View>
-
+          ) : (
             <View
-              style={styles.gestionnaireBtnRow}
+              style={styles.gestionnaireCard}
             >
-              <TouchableOpacity
-                style={styles.btnWhatsApp}
-                activeOpacity={0.8}
-                onPress={contacterWhatsApp}
+              <View
+                style={styles.gestionnaireTop}
               >
-                <Ionicons
-                  name="logo-whatsapp"
-                  size={16}
-                  color={COLORS.white}
-                />
-                <Text
-                  style={styles.btnWhatsAppText}
+                <Animated.View
+                  entering={ZoomIn
+                    .springify()
+                    .damping(12)
+                    .stiffness(200)
+                    .delay(500)}
+                  style={styles.gestionnaireAvatar}
                 >
-                  WhatsApp
-                </Text>
-              </TouchableOpacity>
+                  <Text
+                    style={styles.gestionnaireInitiales}
+                  >
+                    {initiales(gestionnaire.nom_prenom)}
+                  </Text>
+                </Animated.View>
+                <View
+                  style={styles.flex1}
+                >
+                  <Text
+                    style={styles.gestionnaireNom}
+                    numberOfLines={2}
+                  >
+                    {gestionnaire.nom_prenom}
+                  </Text>
+                  <Text
+                    style={styles.gestionnaireRole}
+                  >
+                    Gestionnaire Mandant
+                  </Text>
+                </View>
+              </View>
 
-              <TouchableOpacity
-                style={styles.btnAppel}
-                activeOpacity={0.8}
-                onPress={appelerGestionnaire}
+              <View
+                style={styles.gestionnaireTelRow}
               >
                 <Ionicons
                   name="call"
-                  size={16}
-                  color={COLORS.white}
+                  size={12}
+                  color={COLORS.grey}
                 />
                 <Text
-                  style={styles.btnAppelText}
+                  style={styles.gestionnaireTel}
                 >
-                  Appeler
+                  {gestionnaire.telephone}
                 </Text>
-              </TouchableOpacity>
+              </View>
+
+              <View
+                style={styles.gestionnaireBtnRow}
+              >
+                <TouchableOpacity
+                  style={styles.btnWhatsApp}
+                  activeOpacity={0.8}
+                  onPress={contacterWhatsApp}
+                >
+                  <Ionicons
+                    name="logo-whatsapp"
+                    size={14}
+                    color={COLORS.white}
+                  />
+                  <Text
+                    style={styles.btnWhatsAppText}
+                  >
+                    WhatsApp
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.btnAppel}
+                  activeOpacity={0.8}
+                  onPress={appelerGestionnaire}
+                >
+                  <Ionicons
+                    name="call"
+                    size={14}
+                    color={COLORS.white}
+                  />
+                  <Text
+                    style={styles.btnAppelText}
+                  >
+                    Appeler
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
-        )}
+          )}
+        </SectionAnimee>
 
         <View
           style={styles.bottomSpace}
@@ -561,7 +824,7 @@ const styles = StyleSheet.create({
     flex: 1
   },
   content: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 11,
     paddingTop: 0
   },
   flex1: {
@@ -571,212 +834,261 @@ const styles = StyleSheet.create({
   /* Carte revenu */
   cardNavy: {
     backgroundColor: COLORS.navy,
-    borderRadius: 14,
-    padding: 13,
-    marginTop: 6,
+    borderRadius: 12,
+    padding: 10,
+    marginTop: 5,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.08)",
-    elevation: 4,
+    elevation: 3,
     shadowColor: "#0A2A5E",
-    shadowOffset: { width: 0, height: 3 },
+    shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.2,
-    shadowRadius: 6
+    shadowRadius: 5
   },
   cardTop: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10
+    gap: 8
   },
   coin: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: COLORS.gold,
     alignItems: "center",
     justifyContent: "center"
   },
   cardLabel: {
     color: "#CBD5E1",
-    fontSize: 11
+    fontSize: 10
   },
   periodRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginTop: 2
+    gap: 5,
+    marginTop: 1
   },
   periodText: {
     color: COLORS.white,
     fontWeight: "700",
-    fontSize: 12
+    fontSize: 11
   },
   cardAmount: {
     color: COLORS.white,
-    fontSize: 19,
+    fontSize: 16.5,
     fontWeight: "900",
-    marginTop: 2
+    marginTop: 1
   },
   cardSub: {
     color: "#CBD5E1",
-    fontSize: 11,
-    marginTop: 2
+    fontSize: 10,
+    marginTop: 1
   },
 
   /* Sections */
   sectionTitle: {
-    fontSize: 14,
+    fontSize: 12.5,
     fontWeight: "800",
     color: COLORS.navy,
-    marginTop: 16,
-    marginBottom: 8
+    marginTop: 13,
+    marginBottom: 6
   },
 
   /* Patrimoine - horizontal */
   statsRow: {
     flexDirection: "row",
-    gap: 8,
+    gap: 7,
     paddingRight: 4
   },
   statItem: {
-    width: 96,
+    width: 82,
     backgroundColor: COLORS.white,
-    borderRadius: 12,
-    paddingVertical: 11,
-    paddingHorizontal: 5,
+    borderRadius: 11,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
     alignItems: "center",
     borderWidth: 1,
     borderColor: "#E6EAF0"
   },
   statIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+    width: 28,
+    height: 28,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center"
   },
   statValue: {
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: "800",
     color: COLORS.navy,
-    marginTop: 4
+    marginTop: 3
   },
   statLabel: {
-    fontSize: 10,
+    fontSize: 9,
     color: COLORS.grey,
     textAlign: "center",
     marginTop: 1
   },
 
-  /* Versement - petite carte : montant + date + periode */
+  /* Versement */
   versementCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 12,
-    padding: 11,
+    borderRadius: 11,
+    padding: 9,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     borderWidth: 1,
     borderColor: "#E6EAF0"
   },
   versementIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     backgroundColor: COLORS.green,
     alignItems: "center",
     justifyContent: "center"
   },
   versementAmount: {
     color: COLORS.navy,
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: "900"
   },
   versementDate: {
     color: COLORS.grey,
-    fontSize: 11,
+    fontSize: 10,
     marginTop: 1
   },
   versementPeriode: {
     color: COLORS.navy,
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "700",
     marginTop: 1
+  },
+
+  /* Aperçu */
+  compteursRow: {
+    flexDirection: "row",
+    gap: 8,
+    paddingRight: 4
+  },
+  compteurCard: {
+    width: 118,
+    backgroundColor: COLORS.white,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: "#E6EAF0",
+    borderTopWidth: 3,
+    shadowColor: "#0A2A5E",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 5,
+    elevation: 2
+  },
+  compteurIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  compteurValeur: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: COLORS.navy,
+    marginTop: 6
+  },
+  compteurLabel: {
+    fontSize: 10.5,
+    fontWeight: "700",
+    color: COLORS.navy,
+    marginTop: 1,
+    lineHeight: 13,
+    minHeight: 26
+  },
+  compteurSousLabel: {
+    fontSize: 9.5,
+    fontWeight: "700",
+    color: COLORS.blue,
+    marginTop: 3
   },
 
   /* Gestionnaire */
   gestionnaireCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 12,
-    padding: 12,
+    borderRadius: 11,
+    padding: 10,
     borderWidth: 1,
     borderColor: "#E6EAF0"
   },
   gestionnaireTop: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10
+    gap: 8
   },
   gestionnaireAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: COLORS.navy,
     alignItems: "center",
     justifyContent: "center"
   },
   gestionnaireInitiales: {
     color: COLORS.white,
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: "900"
   },
   gestionnaireNom: {
     color: COLORS.navy,
-    fontSize: 14,
+    fontSize: 12.5,
     fontWeight: "800"
   },
   gestionnaireRole: {
     color: COLORS.gold,
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "700",
     marginTop: 1
   },
   gestionnaireFonction: {
     color: COLORS.grey,
-    fontSize: 11,
+    fontSize: 10,
     marginTop: 1
   },
   gestionnaireTelRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginTop: 10,
-    paddingTop: 10,
+    gap: 5,
+    marginTop: 8,
+    paddingTop: 8,
     borderTopWidth: 1,
     borderTopColor: "#EEF1F5"
   },
   gestionnaireTel: {
     color: COLORS.navy,
-    fontSize: 13,
+    fontSize: 11.5,
     fontWeight: "700"
   },
   gestionnaireBtnRow: {
     flexDirection: "row",
-    gap: 8,
-    marginTop: 10
+    gap: 7,
+    marginTop: 8
   },
   btnWhatsApp: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
+    gap: 5,
     backgroundColor: "#25D366",
-    paddingVertical: 10,
-    borderRadius: 10
+    paddingVertical: 8,
+    borderRadius: 9
   },
   btnWhatsAppText: {
     color: COLORS.white,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "800"
   },
   btnAppel: {
@@ -784,28 +1096,28 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
+    gap: 5,
     backgroundColor: COLORS.navy,
-    paddingVertical: 10,
-    borderRadius: 10
+    paddingVertical: 8,
+    borderRadius: 9
   },
   btnAppelText: {
     color: COLORS.white,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "800"
   },
 
   emptyCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 12,
-    padding: 13,
+    borderRadius: 11,
+    padding: 11,
     alignItems: "center"
   },
   emptyText: {
     color: COLORS.grey,
-    fontSize: 12
+    fontSize: 11
   },
   bottomSpace: {
-    height: 16
+    height: 12
   }
 });

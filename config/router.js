@@ -7,6 +7,12 @@ import Versement from '../screens/revenus/versement';
 import DetailMandat from '../screens/mandats/detail-mandat';
 import NouvelleReclamation from '../screens/reclamations/nouvelle-reclamation';
 import ListeNotification from '../service/liste-notification';
+import MesInformations from '../screens/users/MesInformations';
+import ModifierMotDePasse from '../screens/users/ModifierMotDePasse';
+import FacturesEnAttente from '../screens/documents/FacturesEnAttente';
+import FacturesValidees from '../screens/documents/FacturesValidees';
+import FinBailEnAttente from '../screens/documents/FinBailEnAttente';
+import AideSupport from '../screens/users/AideSupport';
 
 const Stack = createNativeStackNavigator();
 
@@ -26,7 +32,12 @@ export default function Router() {
         <Stack.Screen name="DetailMandat" component={DetailMandat} />
         <Stack.Screen name="NouvelleReclamation" component={NouvelleReclamation} />
         <Stack.Screen name="ListeNotification" component={ListeNotification} />
-        
+        <Stack.Screen name="MesInformations" component={MesInformations} />
+        <Stack.Screen name="ModifierMotDePasse" component={ModifierMotDePasse} />
+        <Stack.Screen name="FacturesEnAttente" component={FacturesEnAttente} />
+        <Stack.Screen name="FacturesValidees" component={FacturesValidees} />
+        <Stack.Screen name="FinBailEnAttente" component={FinBailEnAttente} />
+        <Stack.Screen name="AideSupport" component={AideSupport} />
       </Stack.Navigator>
     </NavigationContainer>
   );

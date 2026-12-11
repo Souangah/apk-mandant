@@ -60,8 +60,7 @@ const TABS = [
     label: "Travaux",
     component: Travaux,
     icon: "construct",
-    iconOutline: "construct-outline",
-    badge: 2
+    iconOutline: "construct-outline"
   },
   {
     name: "Compte",

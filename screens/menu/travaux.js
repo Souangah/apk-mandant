@@ -40,6 +40,7 @@ const API_MANDATS = "https://sidney-espace.sidneyespace.com/api/mandats.php";
 const API_EN_ATTENTE = "https://sidney-espace.sidneyespace.com/api/reclamations-en-attente.php";
 const API_EN_COURS = "https://sidney-espace.sidneyespace.com/api/reclamations-en-cours.php";
 const API_CLOTUREES = "https://sidney-espace.sidneyespace.com/api/reclamations-cloturees.php";
+const API_REJETEES = "https://sidney-espace.sidneyespace.com/api/reclamations-rejetees.php";
 
 // Dossier assets à la racine du projet web
 const BASE_ASSETS = "https://sidneyespace.com/Demo_Immobilier/";
@@ -55,7 +56,8 @@ const DOSSIER_CLOTURE = "assets/reclamations/clotures/";
 const ETATS = [
   { cle: "attente", label: "En attente", icon: "time", bg: "#FEF3E2", fg: COLORS.orange },
   { cle: "cours", label: "En cours", icon: "construct", bg: "#EAF2FF", fg: COLORS.blue },
-  { cle: "cloturees", label: "Clôturées", icon: "checkmark-done", bg: "#E8F5E9", fg: COLORS.green }
+  { cle: "cloturees", label: "Clôturées", icon: "checkmark-done", bg: "#E8F5E9", fg: COLORS.green },
+  { cle: "rejetees", label: "Rejetées", icon: "close-circle", bg: "#FEF2F2", fg: COLORS.red }
 ];
 
 // "2026-12-08" -> "08/12/2026"
@@ -121,6 +123,7 @@ export default function Travaux({ navigation }) {
   const [enAttente, setEnAttente] = useState([]);
   const [enCours, setEnCours] = useState([]);
   const [cloturees, setCloturees] = useState([]);
+  const [rejetees, setRejetees] = useState([]);
   const [chargement, setChargement] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -142,17 +145,19 @@ export default function Travaux({ navigation }) {
     try {
       const base = `matricule=${encodeURIComponent(user.matricule || "")}&nom_prenom=${encodeURIComponent(user.nom_prenom || "")}`;
 
-      const [resMandats, resAttente, resCours, resCloturees] = await Promise.all([
+      const [resMandats, resAttente, resCours, resCloturees, resRejetees] = await Promise.all([
         fetch(`${API_MANDATS}?${base}`),
         fetch(`${API_EN_ATTENTE}?${base}`),
         fetch(`${API_EN_COURS}?${base}`),
-        fetch(`${API_CLOTUREES}?${base}`)
+        fetch(`${API_CLOTUREES}?${base}`),
+        fetch(`${API_REJETEES}?${base}`)
       ]);
 
       const dataMandats = await resMandats.json().catch(() => null);
       const dataAttente = await resAttente.json().catch(() => ({}));
       const dataCours = await resCours.json().catch(() => ({}));
       const dataCloturees = await resCloturees.json().catch(() => ({}));
+      const dataRejetees = await resRejetees.json().catch(() => ({}));
 
       // ─── MANDATS : n'importe quelle forme de réponse ───
       if (dataMandats && dataMandats.success === false) {
@@ -163,10 +168,12 @@ export default function Travaux({ navigation }) {
       if (dataAttente.success) setEnAttente(dataAttente.reclamations || []);
       if (dataCours.success) setEnCours(dataCours.reclamations || []);
       if (dataCloturees.success) setCloturees(dataCloturees.reclamations || []);
+      if (dataRejetees.success) setRejetees(dataRejetees.reclamations || []);
 
       if (!dataAttente.success) console.log("Erreur En attente :", dataAttente.message);
       if (!dataCours.success) console.log("Erreur En cours :", dataCours.message);
       if (!dataCloturees.success) console.log("Erreur Clôturées :", dataCloturees.message);
+      if (!dataRejetees.success) console.log("Erreur Rejetées :", dataRejetees.message);
     } catch (e) {
       console.log("Erreur travaux :", e);
     } finally {
@@ -200,13 +207,15 @@ export default function Travaux({ navigation }) {
           mandat_intitule: m.intitule,
           attente: [],
           cours: [],
-          cloturees: []
+          cloturees: [],
+          rejetees: []
         };
       }
     });
 
     const ajouter = (liste, cleEtat) => {
       liste.forEach((r) => {
+        // La clé doit être la même que celle des mandats de l'API (numéro du mandat)
         const cle = cleMandat(r);
         if (!groupes[cle]) {
           groupes[cle] = {
@@ -215,7 +224,8 @@ export default function Travaux({ navigation }) {
             mandat_intitule: r.mandat_intitule || cle,
             attente: [],
             cours: [],
-            cloturees: []
+            cloturees: [],
+            rejetees: []
           };
         }
         groupes[cle][cleEtat].push(r);
@@ -224,11 +234,12 @@ export default function Travaux({ navigation }) {
     ajouter(enAttente, "attente");
     ajouter(enCours, "cours");
     ajouter(cloturees, "cloturees");
+    ajouter(rejetees, "rejetees");
 
     return Object.values(groupes)
-      .map((m) => ({ ...m, total: m.attente.length + m.cours.length + m.cloturees.length }))
+      .map((m) => ({ ...m, total: m.attente.length + m.cours.length + m.cloturees.length + m.rejetees.length }))
       .sort((a, b) => b.attente.length - a.attente.length || b.total - a.total);
-  }, [listeMandats, enAttente, enCours, cloturees]);
+  }, [listeMandats, enAttente, enCours, cloturees, rejetees]);
 
   useEffect(() => {
     if (mandats.length === 0) return;
@@ -280,17 +291,14 @@ export default function Travaux({ navigation }) {
   };
 
   // ─── MINIATURE / BOUTON POUR UN FICHIER ───
-  // Même rendu pour En attente, En cours et Clôturées.
   const rendreMedia = (chemin, titre, dossier) => {
     const urls = urlsMedia(chemin, dossier);
     if (urls.length === 0) return null;
     const type = typeFichier(chemin);
     const nomFichier = String(chemin).split("/").pop();
 
-    // Première URL qui n'a pas échoué (principale, puis secours)
     const url = urls.find((u) => !mediaEnErreur[u]);
 
-    // Toutes les URLs ont échoué → carte d'erreur cliquable
     if (!url) {
       return (
         <TouchableOpacity
@@ -384,7 +392,7 @@ export default function Travaux({ navigation }) {
     );
   };
 
-  // ─── BLOC PIÈCES JOINTES DANS LE DÉTAIL (identique pour tous les états) ───
+  // ─── BLOC PIÈCES JOINTES DANS LE DÉTAIL ───
   const rendrePiecesJointes = (r) => {
     if (!r) return null;
 
@@ -612,6 +620,18 @@ export default function Travaux({ navigation }) {
                         {r.niveau_reclamation ? (
                           <Text style={styles.niveau}>Niveau : {r.niveau_reclamation}</Text>
                         ) : null}
+
+                        {/* Date + motif du rejet visibles sur la carte */}
+                        {etat === "rejetees" && r.date_rejet ? (
+                          <Text style={styles.dateRejet}>
+                            Rejetée le {formaterDate(r.date_rejet)}
+                          </Text>
+                        ) : null}
+                        {etat === "rejetees" && (r.motif_rejet || r.commentaire_rejet || r.observation) ? (
+                          <Text style={styles.motifRejet} numberOfLines={2}>
+                            Motif : {r.motif_rejet || r.commentaire_rejet || r.observation}
+                          </Text>
+                        ) : null}
                       </TouchableOpacity>
                     );
                   })
@@ -666,6 +686,14 @@ export default function Travaux({ navigation }) {
                 </View>
               ) : null}
 
+              {/* Motif du rejet dans le détail */}
+              {selection?._etat === "rejetees" && (selection?.motif_rejet || selection?.commentaire_rejet) ? (
+                <View>
+                  <Text style={[styles.detailLabel, { color: COLORS.red }]}>Motif du rejet</Text>
+                  <Text style={styles.detailValue}>{selection.motif_rejet || selection.commentaire_rejet}</Text>
+                </View>
+              ) : null}
+
               <Text style={styles.detailLabel}>Dates</Text>
               <Text style={styles.detailValue}>
                 Réclamation : {formaterDate(selection?.date_reclamation)} • {String(selection?.heure_reclamation || "").slice(0, 5)}
@@ -683,6 +711,11 @@ export default function Travaux({ navigation }) {
               {selection?.date_cloture ? (
                 <Text style={styles.detailValue}>
                   Clôture : {formaterDate(selection.date_cloture)}
+                </Text>
+              ) : null}
+              {selection?._etat === "rejetees" && selection?.date_rejet ? (
+                <Text style={styles.detailValue}>
+                  Rejet : {formaterDate(selection.date_rejet)}
                 </Text>
               ) : null}
 
@@ -852,7 +885,7 @@ const styles = StyleSheet.create({
   /* ── Onglets d'état ── */
   tabs: {
     flexDirection: "row",
-    gap: 6,
+    gap: 4,
     marginTop: 10,
     marginBottom: 12
   },
@@ -861,16 +894,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
+    gap: 3,
     backgroundColor: COLORS.white,
     borderRadius: 20,
     paddingVertical: 8,
-    paddingHorizontal: 4,
+    paddingHorizontal: 3,
     borderWidth: 1,
     borderColor: "#E6EAF0"
   },
   tabText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "700",
     color: COLORS.navy
   },
@@ -952,7 +985,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "700"
   },
-  /* Preuve affichée sur la carte En attente */
   preuveCarte: {
     marginTop: 4
   },
@@ -980,6 +1012,19 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "700",
     marginTop: 6
+  },
+  dateRejet: {
+    color: COLORS.grey,
+    fontSize: 11,
+    fontWeight: "600",
+    marginTop: 8
+  },
+  motifRejet: {
+    color: COLORS.red,
+    fontSize: 11,
+    fontWeight: "600",
+    marginTop: 4,
+    lineHeight: 16
   },
 
   emptyCard: {

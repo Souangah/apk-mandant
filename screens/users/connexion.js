@@ -1,4 +1,8 @@
-import React, { useState } from "react";
+import React, {
+  useState,
+  useEffect,
+  useRef
+} from "react";
 import {
   View,
   Text,
@@ -9,16 +13,24 @@ import {
   ScrollView,
   KeyboardAvoidingView,
   Platform,
-  ActivityIndicator
+  ActivityIndicator,
+  Alert
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useGlobalUser } from "../../config/global-user";
+import {
+  appareilCompatible,
+  biometrieEnregistree,
+  biometrieActivee,
+  activerBiometrie,
+  connexionBiometrie
+} from "../../config/biometrie";
 
 const COLORS = {
-  skyTop: "#0F7FD8",
-  skyBottom: "#2A9DF0",
+  skyTop: "#0A2A5E",
+  skyBottom: "#0A2A5E",
   navy: "#0A2A5E",
   blue: "#0B5ED7",
   gold: "#D9A441",
@@ -40,17 +52,28 @@ export default function Connexion({ navigation }) {
   const [afficherMdp, setAfficherMdp] = useState(false);
   const [chargement, setChargement] = useState(false);
   const [erreur, setErreur] = useState("");
+  const [peutBiometrie, setPeutBiometrie] = useState(false);
 
-  const seConnecter = async () => {
+  // Pour ne pas ouvrir le popup 2 fois (StrictMode / double render)
+  const biometrieAutoDejaLancee = useRef(false);
+  // Si l'utilisateur commence à taper, on annule le popup auto
+  // pour ne pas lui fermer le clavier
+  const utilisateurATape = useRef(false);
+
+  // ─── Connexion vers l'API : utilisée par mdp ET par biométrie ───
+  const seConnecter = async (telParam, mdpParam) => {
     if (chargement) return;
 
-    const telNettoye = telephone.replace(/[^0-9]/g, "");
+    const telUtilise = telParam !== undefined ? telParam : telephone;
+    const mdpUtilise = mdpParam !== undefined ? mdpParam : motDePasse;
+
+    const telNettoye = String(telUtilise || "").replace(/[^0-9]/g, "");
 
     if (telNettoye.length < 1) {
       setErreur("Entrez un numéro de téléphone valide.");
       return;
     }
-    if (motDePasse.length < 1) {
+    if (String(mdpUtilise || "").length < 1) {
       setErreur("Entrez votre mot de passe.");
       return;
     }
@@ -66,7 +89,7 @@ export default function Connexion({ navigation }) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             telephone: telNettoye,
-            mdp: motDePasse // envoyé tel quel, sans trim
+            mdp: mdpUtilise // envoyé tel quel, sans trim
           })
         });
       } catch (e) {
@@ -94,6 +117,32 @@ export default function Connexion({ navigation }) {
 
       // Sauvegarde du mandant connecté pour Accueil / Compte / Patrimoine
       await login(data.mandant);
+
+      // ─── Proposer d'activer la biométrie (seulement si connexion par mdp) ───
+      // Si on vient déjà de la biométrie, on ne redemande pas
+      const vientDeBiometrie = telParam !== undefined;
+      if (!vientDeBiometrie) {
+        const compatible = await appareilCompatible();
+        const enregistree = await biometrieEnregistree();
+        const activee = await biometrieActivee();
+        if (compatible && enregistree && !activee) {
+          Alert.alert(
+            "Connexion par empreinte",
+            "Veux-tu activer la connexion par empreinte / visage pour la prochaine fois ?",
+            [
+              { text: "Non" },
+              {
+                text: "Oui, activer",
+                onPress: async () => {
+                  await activerBiometrie(telNettoye, mdpUtilise);
+                  setPeutBiometrie(true);
+                }
+              }
+            ]
+          );
+        }
+      }
+
       navigation.replace("BottomTab");
     } catch (e) {
       console.log("Erreur connexion :", e);
@@ -103,12 +152,57 @@ export default function Connexion({ navigation }) {
     }
   };
 
+  // ─── Connexion par empreinte / visage ───
+  const seConnecterBiometrie = async () => {
+    if (chargement) return;
+    const res = await connexionBiometrie();
+    if (!res.success) {
+      // Si l'utilisateur annule, on ne bloque pas : il tape son mdp
+      if (res.message !== "Authentification annulée.") {
+        setErreur(res.message);
+      }
+      return;
+    }
+    // On remplit les champs visuellement + on appelle la même API
+    setTelephone(res.telephone);
+    setMotDePasse(res.mdp);
+    seConnecter(res.telephone, res.mdp);
+  };
+
+  // ─── AU OUVERTURE DE L'ÉCRAN : ouvrir le popup empreinte automatiquement ───
+  // MAIS seulement si l'utilisateur n'a pas commencé à taper,
+  // sinon le popup lui ferme le clavier
+  useEffect(() => {
+    const verifierEtLancerBiometrie = async () => {
+      if (biometrieAutoDejaLancee.current) return;
+      biometrieAutoDejaLancee.current = true;
+
+      const compatible = await appareilCompatible();
+      const enregistree = await biometrieEnregistree();
+      const activee = await biometrieActivee();
+      const peut = compatible && enregistree && activee;
+      setPeutBiometrie(peut);
+
+      if (!peut) return;
+
+      // Petit délai pour laisser l'écran s'afficher avant le popup système
+      setTimeout(() => {
+        // L'utilisateur a déjà commencé à taper -> on n'ouvre pas le popup
+        if (utilisateurATape.current) return;
+        seConnecterBiometrie();
+      }, 600);
+    };
+    verifierEtLancerBiometrie();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <KeyboardAvoidingView
       style={styles.screen}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
     >
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.skyTop} />
+      <StatusBar barStyle="light-content" backgroundColor={COLORS.navy} />
 
       {/* ───── EN-TÊTE ───── */}
       <LinearGradient
@@ -135,6 +229,7 @@ export default function Connexion({ navigation }) {
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="none"
           contentContainerStyle={[
             styles.content,
             { paddingBottom: insets.bottom + 24 }
@@ -156,8 +251,13 @@ export default function Connexion({ navigation }) {
               placeholderTextColor="#B5BCC9"
               keyboardType="phone-pad"
               maxLength={10}
+              blurOnSubmit={false}
+              returnKeyType="next"
               value={telephone}
-              onChangeText={(t) => setTelephone(t.replace(/[^0-9]/g, ""))}
+              onChangeText={(t) => {
+                utilisateurATape.current = true;
+                setTelephone(t.replace(/[^0-9]/g, ""));
+              }}
             />
           </View>
 
@@ -173,9 +273,13 @@ export default function Connexion({ navigation }) {
               autoCapitalize="none"
               autoCorrect={false}
               maxLength={100}
+              blurOnSubmit={false}
               value={motDePasse}
-              onChangeText={setMotDePasse}
-              onSubmitEditing={seConnecter}
+              onChangeText={(t) => {
+                utilisateurATape.current = true;
+                setMotDePasse(t);
+              }}
+              onSubmitEditing={() => seConnecter()}
               returnKeyType="go"
             />
             <TouchableOpacity
@@ -209,7 +313,7 @@ export default function Connexion({ navigation }) {
           {/* Bouton */}
           <TouchableOpacity
             style={[styles.btn, chargement && styles.btnDisabled]}
-            onPress={seConnecter}
+            onPress={() => seConnecter()}
             disabled={chargement}
             activeOpacity={0.85}
           >
@@ -222,6 +326,21 @@ export default function Connexion({ navigation }) {
               </>
             )}
           </TouchableOpacity>
+
+          {/* ── Bouton empreinte / visage : visible seulement si activé ── */}
+          {peutBiometrie ? (
+            <TouchableOpacity
+              style={styles.btnBiometrie}
+              onPress={seConnecterBiometrie}
+              disabled={chargement}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="finger-print" size={22} color={COLORS.navy} />
+              <Text style={styles.btnBiometrieTexte}>
+                Se connecter avec empreinte / visage
+              </Text>
+            </TouchableOpacity>
+          ) : null}
 
           {/* Création de compte */}
           <View style={styles.footerRow}>
@@ -239,7 +358,7 @@ export default function Connexion({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: COLORS.skyBottom },
+  screen: { flex: 1, backgroundColor: COLORS.navy },
 
   /* En-tête */
   top: {
@@ -366,6 +485,25 @@ const styles = StyleSheet.create({
   btnText: {
     color: COLORS.white,
     fontSize: 17,
+    fontWeight: "800"
+  },
+
+  /* Bouton biométrie */
+  btnBiometrie: {
+    height: 54,
+    borderRadius: 27,
+    borderWidth: 1.5,
+    borderColor: COLORS.navy,
+    backgroundColor: COLORS.white,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    marginTop: 12
+  },
+  btnBiometrieTexte: {
+    color: COLORS.navy,
+    fontSize: 14,
     fontWeight: "800"
   },
 
