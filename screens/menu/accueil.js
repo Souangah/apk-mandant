@@ -259,6 +259,13 @@ export default function Accueil({ navigation }) {
   const [chargement, setChargement] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Période en cours : limite max, on ne va jamais au-delà
+  const periodeEnCours = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  })();
+  const estPeriodeEnCours = periode >= periodeEnCours;
+
   // Effet ressort sur la carte revenu au changement de période
   const echelleRevenu = useSharedValue(1);
   const styleRevenu = useAnimatedStyle(() => ({
@@ -357,16 +364,25 @@ export default function Accueil({ navigation }) {
     chargerAccueil();
   }, [chargerAccueil]);
 
-  // Mois précédent (-1) / suivant (+1)
+  // Mois précédent (-1) / suivant (+1) — jamais au-delà du mois en cours
   const changerPeriode = (delta) => {
+    // Bloque le passage vers une période future
+    if (delta > 0 && estPeriodeEnCours) {
+      return;
+    }
     // Petit rebond quand on change de mois
     echelleRevenu.value = withSpring(0.97, { damping: 12, stiffness: 250 }, () => {
       echelleRevenu.value = withSpring(1, { damping: 12, stiffness: 250 });
     });
     const [a, m] = periode.split("-").map(Number);
     const d = new Date(a, m - 1 + delta, 1);
+    const nouvellePeriode = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    // Sécurité : si la nouvelle période dépasse le mois en cours, on ne change pas
+    if (nouvellePeriode > periodeEnCours) {
+      return;
+    }
     setChargement(true);
-    setPeriode(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+    setPeriode(nouvellePeriode);
   };
 
   // ─── Appel direct : numéro tel qu'il est en BDD ───
@@ -485,6 +501,8 @@ export default function Accueil({ navigation }) {
                   <TouchableOpacity
                     onPress={() => changerPeriode(1)}
                     hitSlop={10}
+                    disabled={estPeriodeEnCours}
+                    style={{ opacity: estPeriodeEnCours ? 0.3 : 1 }}
                   >
                     <Ionicons
                       name="chevron-forward"

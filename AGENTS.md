@@ -15,19 +15,25 @@ Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
 ```bash
 npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
 npx expo start              # start the dev server
-npx expo lint               # lint
-npx tsc --noEmit            # typecheck
+npx expo lint               # lint (first run creates an ESLint config — ask the owner first)
 npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Run lint and typecheck before declaring any task done.
+Run `npx expo-doctor` and check the modified files for errors before declaring any task done. There is no TypeScript in this project: do not run `tsc`.
+
+## Language
+
+- **JavaScript only** (`.js` / `.jsx`). Never add TypeScript files, `tsconfig.json` or type packages.
+- Backend: PHP + MySQL via PDO, served at `https://sidney-espace.sidneyespace.com/api/`.
 
 ## Navigation & Routing
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
+- Use **React Navigation 7** (already in place). Do not migrate to Expo Router.
+- Stack navigator: `config/router.js`. Bottom tabs: `config/BottomTab.js`. Register every new screen in one of them.
+- Screens live in `screens/<domain>/`, shared logic in `config/` and `service/`.
+- Navigate by route name as a string: `navigation.navigate("Connexion")`.
+- Docs: https://reactnavigation.org/docs/getting-started
 
 ## Building with EAS
 
@@ -39,3 +45,13 @@ Docs: https://docs.expo.dev/eas/index.md
 - If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+
+## Working rules (set by the project owner)
+
+- Analyse the affected files before any change.
+- Never remove an existing feature without the owner's approval; preserve what already works.
+- Prefer targeted edits; never rewrite a whole file unless necessary.
+- For significant operations, propose a plan first and wait for approval.
+- Never touch the production database without explicit approval.
+- After each change, explain what was modified and list the files concerned.
+- Aim for clean, secure, maintainable, professional code. Communicate with the owner in French.

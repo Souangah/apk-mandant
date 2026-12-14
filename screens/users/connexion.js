@@ -152,22 +152,24 @@ export default function Connexion({ navigation }) {
     }
   };
 
-  // ─── Connexion par empreinte / visage ───
-  const seConnecterBiometrie = async () => {
-    if (chargement) return;
-    const res = await connexionBiometrie();
-    if (!res.success) {
-      // Si l'utilisateur annule, on ne bloque pas : il tape son mdp
-      if (res.message !== "Authentification annulée.") {
-        setErreur(res.message);
-      }
-      return;
+// ─── Connexion par empreinte / visage ───
+const seConnecterBiometrie = async () => {
+  if (chargement) return;
+  const res = await connexionBiometrie();
+  if (!res.success) {
+    // Si l'utilisateur annule, on ne bloque pas : il tape son mdp
+    if (res.message !== "Authentification annulée.") {
+      setErreur(res.message);
     }
-    // On remplit les champs visuellement + on appelle la même API
-    setTelephone(res.telephone);
-    setMotDePasse(res.mdp);
-    seConnecter(res.telephone, res.mdp);
-  };
+    return;
+  }
+
+  // On ne remplit PLUS les champs visuellement,
+  // on appelle directement l'API avec les identifiants récupérés.
+  // Comme ça le mot de passe ne s'affiche jamais.
+  setAfficherMdp(false);
+  seConnecter(res.telephone, res.mdp);
+};
 
   // ─── AU OUVERTURE DE L'ÉCRAN : ouvrir le popup empreinte automatiquement ───
   // MAIS seulement si l'utilisateur n'a pas commencé à taper,
