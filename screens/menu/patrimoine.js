@@ -1,4 +1,8 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, {
+  useState,
+  useEffect,
+  useCallback
+} from "react";
 import {
   View,
   Text,
@@ -574,6 +578,29 @@ export default function Patrimoine() {
                         Localiser le mandat
                       </Text>
                     </TouchableOpacity>
+
+                    {/* ─── BOUTON VOIR LOCATAIRES ─── */}
+                    <TouchableOpacity
+                      style={styles.boutonLocataires}
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        navigation.navigate("ListeLocataire", {
+                          mandatNumero: bien.numero,
+                          mandatTitre: bien.titre
+                        })
+                      }
+                    >
+                      <Ionicons
+                        name="people"
+                        size={11}
+                        color={COLORS.white}
+                      />
+                      <Text
+                        style={styles.boutonLocatairesText}
+                      >
+                        Voir locataires
+                      </Text>
+                    </TouchableOpacity>
                   </View>
                 </View>
               );
@@ -732,6 +759,21 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start"
   },
   boutonLocaliserText: { color: COLORS.white, fontSize: 11, fontWeight: "700" },
+
+  // ─── Bouton Voir locataires ───
+  boutonLocataires: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    backgroundColor: COLORS.navy,
+    borderRadius: 9,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    marginTop: 6,
+    alignSelf: "flex-start"
+  },
+  boutonLocatairesText: { color: COLORS.white, fontSize: 11, fontWeight: "700" },
 
   // ─── Vide ───
   emptyCard: {

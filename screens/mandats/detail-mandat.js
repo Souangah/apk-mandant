@@ -69,6 +69,42 @@ const formaterDate = (date) => {
   return dt.toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
 };
 
+// Durée entre la date de fin du dernier contrat et aujourd'hui
+// Ex : "3 mois et 12 jours" | "1 mois" | "12 jours" | "Aujourd'hui"
+const dureeVacance = (date) => {
+  const d = String(date || "").trim();
+  if (!d || d === "0000-00-00" || d === "0000-00-00 00:00:00") return "";
+
+  const debut = new Date(d);
+  if (isNaN(debut.getTime())) return "";
+
+  const aujourdHui = new Date();
+  aujourdHui.setHours(0, 0, 0, 0);
+  debut.setHours(0, 0, 0, 0);
+
+  if (debut.getTime() >= aujourdHui.getTime()) return "Aujourd'hui";
+
+  // Nombre de mois complets écoulés
+  let mois = (aujourdHui.getFullYear() - debut.getFullYear()) * 12
+    + (aujourdHui.getMonth() - debut.getMonth());
+  if (aujourdHui.getDate() < debut.getDate()) {
+    mois -= 1;
+  }
+
+  // Jours restants après ces mois complets
+  const dateApresMois = new Date(debut);
+  dateApresMois.setMonth(debut.getMonth() + mois);
+  const jours = Math.floor((aujourdHui.getTime() - dateApresMois.getTime()) / (1000 * 60 * 60 * 24));
+
+  if (mois <= 0) {
+    return `${jours} jour${jours > 1 ? "s" : ""}`;
+  }
+  if (jours <= 0) {
+    return `${mois} mois`;
+  }
+  return `${mois} mois et ${jours} jour${jours > 1 ? "s" : ""}`;
+};
+
 /* ════════════════════════════════════════════════════════════
    3. COMPOSANTS
    ════════════════════════════════════════════════════════════ */
@@ -274,6 +310,9 @@ function LigneLocal({ local }) {
   const aLocataire = String(local.nom_locataire || "").trim() !== "";
   const dateEntree = formaterDate(local.date_entree);
   const dateSortie = formaterDate(local.date_sortie);
+  const dateFinDernierContrat = formaterDate(local.date_fin_dernier_contrat);
+  const duree = dureeVacance(local.date_fin_dernier_contrat);
+  const estVacant = cle === "Vacant";
 
   return (
     <View
@@ -380,11 +419,44 @@ function LigneLocal({ local }) {
             )}
           </View>
         ) : (
-          <Text
-            style={styles.sansLocataire}
+          <View
+            style={styles.infosContrat}
           >
-            Aucun locataire
-          </Text>
+            <Text
+              style={styles.sansLocataire}
+            >
+              Aucun locataire
+            </Text>
+
+            {/* ─── Vacant depuis + durée de vacance ─── */}
+            {estVacant && !!dateFinDernierContrat && (
+              <>
+                <Text
+                  style={styles.infoLigne}
+                >
+                  Vacant depuis :{" "}
+                  <Text
+                    style={styles.infoValeur}
+                  >
+                    {dateFinDernierContrat}
+                  </Text>
+                </Text>
+
+                {!!duree && (
+                  <Text
+                    style={styles.infoLigne}
+                  >
+                    Durée de vacance :{" "}
+                    <Text
+                      style={[styles.infoValeur, { color: "#E65100" }]}
+                    >
+                      {duree}
+                    </Text>
+                  </Text>
+                )}
+              </>
+            )}
+          </View>
         )}
       </View>
     </View>

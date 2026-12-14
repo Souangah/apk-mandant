@@ -13,6 +13,7 @@ import FacturesEnAttente from '../screens/documents/FacturesEnAttente';
 import FacturesValidees from '../screens/documents/FacturesValidees';
 import FinBailEnAttente from '../screens/documents/FinBailEnAttente';
 import AideSupport from '../screens/users/AideSupport';
+import ListeLocataire from '../screens/mandats/Locataires';
 
 const Stack = createNativeStackNavigator();
 
@@ -38,6 +39,7 @@ export default function Router() {
         <Stack.Screen name="FacturesValidees" component={FacturesValidees} />
         <Stack.Screen name="FinBailEnAttente" component={FinBailEnAttente} />
         <Stack.Screen name="AideSupport" component={AideSupport} />
+        <Stack.Screen name="ListeLocataire" component={ListeLocataire} />
       </Stack.Navigator>
     </NavigationContainer>
   );
