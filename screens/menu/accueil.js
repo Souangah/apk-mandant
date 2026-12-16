@@ -52,6 +52,7 @@ const API_GESTIONNAIRE = "https://sidney-espace.sidneyespace.com/api/gestionnair
 const API_FACTURES_ATTENTE = "https://sidney-espace.sidneyespace.com/api/factures-en-attente.php";
 const API_FACTURES_VALIDEES = "https://sidney-espace.sidneyespace.com/api/factures-validees.php";
 const API_FIN_BAIL = "https://sidney-espace.sidneyespace.com/api/fin-bail-en-attente.php";
+const URL_RECHERCHE_BIENS = "https://groupesidney.com/immobilier/accueil";
 
 // "2026-10" -> "octobre 2026" | "10-2026" -> "octobre 2026"
 const libellePeriode = (periode) => {
@@ -235,6 +236,79 @@ function CartePatrimoine({ valeur, label, icone, couleur, fond, index, onPress }
         >
           {label}
         </Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+// ── Carte Vente / Location : 1 carte = 1 offre ──
+function CarteVenteLocation({ icone, couleur, fond, valeur, label, description, bouton, index, onPress }) {
+  const echelle = useSharedValue(1);
+
+  const styleAnime = useAnimatedStyle(() => ({
+    transform: [{ scale: echelle.value }]
+  }));
+
+  return (
+    <Animated.View
+      entering={ZoomIn
+        .springify()
+        .damping(16)
+        .stiffness(150)
+        .delay(250 + index * 100)}
+      layout={Layout.springify()}
+      style={[styles.venteLocationWrap, styleAnime]}
+    >
+      <Pressable
+        style={styles.venteLocationCard}
+        onPress={onPress}
+        onPressIn={() => {
+          echelle.value = withSpring(0.96, { damping: 10, stiffness: 300 });
+        }}
+        onPressOut={() => {
+          echelle.value = withSpring(1, { damping: 10, stiffness: 300 });
+        }}
+      >
+        <View
+          style={[styles.venteLocationIcon, { backgroundColor: fond }]}
+        >
+          <Ionicons
+            name={icone}
+            size={18}
+            color={couleur}
+          />
+        </View>
+        <Text
+          style={styles.venteLocationValeur}
+        >
+          {valeur}
+        </Text>
+        <Text
+          style={styles.venteLocationLabel}
+          numberOfLines={2}
+        >
+          {label}
+        </Text>
+        <Text
+          style={styles.venteLocationDescription}
+          numberOfLines={2}
+        >
+          {description}
+        </Text>
+        <View
+          style={[styles.venteLocationBouton, { backgroundColor: couleur }]}
+        >
+          <Text
+            style={styles.venteLocationBoutonText}
+          >
+            {bouton}
+          </Text>
+          <Ionicons
+            name="arrow-forward"
+            size={11}
+            color={COLORS.white}
+          />
+        </View>
       </Pressable>
     </Animated.View>
   );
@@ -650,6 +724,44 @@ export default function Accueil({ navigation }) {
           )}
         </SectionAnimee>
 
+        {/* ───── VENTE ET LOCATION ───── */}
+        <SectionAnimee
+          delay={270}
+        >
+          <Text
+            style={styles.sectionTitle}
+          >
+            Vente et location
+          </Text>
+
+          <View
+            style={styles.venteLocationRow}
+          >
+            <CarteVenteLocation
+              index={0}
+              icone="key-outline"
+              couleur={COLORS.blue}
+              fond="#EAF2FF"
+              valeur={patrimoine?.vacant || 0}
+              label="Locaux à louer"
+              description="Vos locaux vacants disponibles à la location."
+              bouton="Voir à louer"
+              onPress={() => navigation.navigate("LocauxALouer")}
+            />
+            <CarteVenteLocation
+              index={1}
+              icone="pricetag-outline"
+              couleur={COLORS.gold}
+              fond="#FDF3DD"
+              valeur={patrimoine?.total_mandats || 0}
+              label="Biens à vendre"
+              description="Découvrez les biens mis en vente."
+              bouton="Voir à vendre"
+              onPress={() => Linking.openURL(URL_RECHERCHE_BIENS)}
+            />
+          </View>
+        </SectionAnimee>
+
         {/* ───── APERÇU ───── */}
         <SectionAnimee
           delay={320}
@@ -982,6 +1094,70 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "700",
     marginTop: 1
+  },
+
+  /* Vente et location */
+  venteLocationRow: {
+    flexDirection: "row",
+    gap: 8
+  },
+  venteLocationWrap: {
+    flex: 1
+  },
+  venteLocationCard: {
+    backgroundColor: COLORS.white,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: "#E6EAF0",
+    shadowColor: "#0A2A5E",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 5,
+    elevation: 2
+  },
+  venteLocationIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center"
+  },
+  venteLocationValeur: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: COLORS.navy,
+    marginTop: 6
+  },
+  venteLocationLabel: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: COLORS.navy,
+    marginTop: 1,
+    lineHeight: 13,
+    minHeight: 26
+  },
+  venteLocationDescription: {
+    fontSize: 9.5,
+    color: COLORS.grey,
+    marginTop: 2,
+    lineHeight: 12,
+    minHeight: 24
+  },
+  venteLocationBouton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    borderRadius: 8,
+    paddingVertical: 6,
+    marginTop: 6
+  },
+  venteLocationBoutonText: {
+    color: COLORS.white,
+    fontSize: 10.5,
+    fontWeight: "800"
   },
 
   /* Aperçu */
