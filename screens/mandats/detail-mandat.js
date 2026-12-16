@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -6,7 +6,8 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  RefreshControl
+  RefreshControl,
+  TextInput
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation, useRoute } from "@react-navigation/native";
@@ -43,9 +44,52 @@ const NOMS_MOIS = [
   "juillet", "août", "septembre", "octobre", "novembre", "décembre"
 ];
 
+// Nombre de mois proposés dans la liste défilante (mois en cours inclus)
+const NB_MOIS_HISTORIQUE = 24;
+
 /* ════════════════════════════════════════════════════════════
    2. FONCTIONS UTILES
    ════════════════════════════════════════════════════════════ */
+
+// Période du mois en cours : "AAAA-MM"
+const periodeCourante = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+
+// "AAAA-MM" décalée de n mois
+const decalerPeriode = (periode, delta) => {
+  const [annee, mois] = String(periode || "").split("-").map(Number);
+  const d = new Date(annee, mois - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+
+// ✅ Jamais au-delà du mois en cours (le format AAAA-MM se compare comme du texte)
+const bornerPeriode = (periode) => {
+  const max = periodeCourante();
+  return !/^\d{4}-\d{2}$/.test(String(periode || "")) || periode > max ? max : periode;
+};
+
+// Liste des périodes : du mois en cours vers les mois précédents
+const listePeriodes = () => {
+  const max = periodeCourante();
+  return Array.from({ length: NB_MOIS_HISTORIQUE }, (_, i) => decalerPeriode(max, -i));
+};
+
+const MOIS_COURTS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+
+// Texte sans accents ni majuscules, pour la recherche
+const normaliser = (t) =>
+  String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+// Un local correspond si tous les mots tapés se trouvent dans ses infos
+const correspondRecherche = (local, recherche) => {
+  const mots = normaliser(recherche).split(/\s+/).filter(Boolean);
+  if (mots.length === 0) return true;
+  const etat = ETATS[cleEtat(local.etat)]?.label || local.etat;
+  const texte = normaliser([local.intitule, local.code, local.nom_locataire, local.profession, etat].join(" "));
+  return mots.every((m) => texte.includes(m));
+};
 
 // Retrouve la clé d'état (Occuper, Vacant...) sans tenir compte de la casse
 const cleEtat = (etat) => {
@@ -109,120 +153,126 @@ const dureeVacance = (date) => {
    3. COMPOSANTS
    ════════════════════════════════════════════════════════════ */
 
-// ─── Carte d'en-tête : nom du mandat, lieu, total des locaux ───
-function EnteteMandat({ titre, lieu, typeBien, total }) {
+// ─── Bandeau compact : lieu + type de bien (le nom est déjà dans le Header) ───
+function InfosMandat({ lieu, typeBien }) {
+  if (!lieu && !typeBien) return null;
   return (
-    <View
-      style={styles.hero}
-    >
-      <View
-        style={styles.heroTop}
-      >
-        <View
-          style={styles.heroIcon}
-        >
-          <Ionicons
-            name="business"
-            size={22}
-            color={COLORS.white}
-          />
+    <View style={styles.infosMandat}>
+      {!!lieu && (
+        <View style={styles.infosMandatItem}>
+          <Ionicons name="location-outline" size={14} color={COLORS.grey} />
+          <Text style={styles.infosMandatTexte} numberOfLines={1}>{lieu}</Text>
         </View>
-
-        <View
-          style={styles.heroTexte}
-        >
-          <Text
-            style={styles.heroTitre}
-            numberOfLines={2}
-          >
-            {titre}
-          </Text>
-          {!!lieu && (
-            <Text
-              style={styles.heroLieu}
-              numberOfLines={1}
-            >
-              {lieu}
-            </Text>
-          )}
+      )}
+      {!!typeBien && (
+        <View style={styles.infosMandatTag}>
+          <Text style={styles.infosMandatTagTexte}>{typeBien}</Text>
         </View>
-      </View>
-
-      <View
-        style={styles.heroBas}
-      >
-        <View>
-          <Text
-            style={styles.heroTotal}
-          >
-            {total}
-          </Text>
-          <Text
-            style={styles.heroTotalLabel}
-          >
-            Local(aux) au total
-          </Text>
-        </View>
-
-        {!!typeBien && (
-          <View
-            style={styles.heroTag}
-          >
-            <Text
-              style={styles.heroTagText}
-            >
-              {typeBien}
-            </Text>
-          </View>
-        )}
-      </View>
+      )}
     </View>
   );
 }
 
-// ─── Sélecteur de période : mois précédent / en cours / suivant ───
-function SelecteurPeriode({ periode, onChange }) {
-  const [annee, mois] = String(periode || "").split("-").map(Number);
+// ─── Champ de recherche ───
+function Recherche({ valeur, onChange }) {
+  return (
+    <View style={styles.recherche}>
+      <Ionicons name="search" size={16} color={COLORS.grey} />
+      <TextInput
+        style={styles.rechercheInput}
+        value={valeur}
+        onChangeText={onChange}
+        placeholder="Rechercher un local, un locataire, une profession…"
+        placeholderTextColor={COLORS.grey}
+        autoCorrect={false}
+        returnKeyType="search"
+      />
+      {!!valeur && (
+        <TouchableOpacity onPress={() => onChange("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Ionicons name="close-circle" size={18} color={COLORS.grey} />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
 
-  const changerMois = (delta) => {
-    const d = new Date(annee, mois - 1 + delta, 1);
-    const nouvelle = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    onChange(nouvelle);
+// ─── Sélecteur de période : flèches + liste défilante des mois ───
+// Le mois en cours est la limite : impossible d'aller vers une période future.
+function SelecteurPeriode({ periode, onChange, desactive }) {
+  const scrollRef = useRef(null);
+  const positions = useRef({});
+  const max = periodeCourante();
+  const estMax = periode >= max;
+  const periodes = listePeriodes();
+  const estMin = periode <= periodes[periodes.length - 1];
+
+  // Ramène la puce sélectionnée dans la zone visible
+  useEffect(() => {
+    const x = positions.current[periode];
+    if (scrollRef.current && x !== undefined) {
+      scrollRef.current.scrollTo({ x: Math.max(0, x - 120), animated: true });
+    }
+  }, [periode]);
+
+  const choisir = (p) => {
+    const borne = bornerPeriode(p);
+    if (borne !== periode) onChange(borne);
   };
 
   return (
-    <View
-      style={styles.periodeRow}
-    >
-      <TouchableOpacity
-        style={styles.periodeBtn}
-        onPress={() => changerMois(-1)}
-        activeOpacity={0.8}
-      >
-        <Ionicons
-          name="chevron-back"
-          size={16}
-          color={COLORS.navy}
-        />
-      </TouchableOpacity>
+    <View style={styles.periodeBloc}>
+      <View style={styles.periodeRow}>
+        <TouchableOpacity
+          style={[styles.periodeBtn, (estMin || desactive) && styles.periodeBtnOff]}
+          onPress={() => choisir(decalerPeriode(periode, -1))}
+          disabled={estMin || desactive}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="chevron-back" size={16} color={COLORS.navy} />
+        </TouchableOpacity>
 
-      <Text
-        style={styles.periodeLabel}
-      >
-        {libellePeriode(periode)}
-      </Text>
+        <View style={styles.periodeCentre}>
+          <Text style={styles.periodeLabel}>{libellePeriode(periode)}</Text>
+          {estMax && <Text style={styles.periodeEnCours}>Mois en cours</Text>}
+        </View>
 
-      <TouchableOpacity
-        style={styles.periodeBtn}
-        onPress={() => changerMois(1)}
-        activeOpacity={0.8}
+        <TouchableOpacity
+          style={[styles.periodeBtn, (estMax || desactive) && styles.periodeBtnOff]}
+          onPress={() => choisir(decalerPeriode(periode, 1))}
+          disabled={estMax || desactive}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="chevron-forward" size={16} color={estMax ? COLORS.grey : COLORS.navy} />
+        </TouchableOpacity>
+      </View>
+
+      {/* Mois défilants : le plus récent à gauche, puis les mois précédents */}
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.moisRow}
       >
-        <Ionicons
-          name="chevron-forward"
-          size={16}
-          color={COLORS.navy}
-        />
-      </TouchableOpacity>
+        {periodes.map((p) => {
+          const [a, m] = p.split("-").map(Number);
+          const actif = p === periode;
+          return (
+            <TouchableOpacity
+              key={p}
+              onLayout={(ev) => { positions.current[p] = ev.nativeEvent.layout.x; }}
+              style={[styles.moisChip, actif && styles.moisChipActif]}
+              onPress={() => choisir(p)}
+              disabled={desactive && !actif}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.moisChipMois, actif && styles.moisChipTexteActif]}>
+                {MOIS_COURTS[m - 1]}
+              </Text>
+              <Text style={[styles.moisChipAnnee, actif && styles.moisChipTexteActif]}>{a}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }
@@ -473,17 +523,18 @@ export default function DetailMandat() {
   const { numero, titre } = route.params || {};
 
   const [filtre, setFiltre] = useState("Tous");
+  const [recherche, setRecherche] = useState("");
   const [mandat, setMandat] = useState(null);
   const [locaux, setLocaux] = useState([]);
-  const [loyerNuAttenduGlobal, setLoyerNuAttenduGlobal] = useState(0);
   const [chargement, setChargement] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Période en cours par défaut : AAAA-MM
-  const [periode, setPeriode] = useState(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-  });
+  // Période en cours par défaut : AAAA-MM (jamais au-delà)
+  const [periode, setPeriode] = useState(periodeCourante);
+
+  // Numéro de la dernière requête : une réponse plus ancienne (période
+  // quittée entre-temps) est ignorée pour ne pas écraser les bonnes infos.
+  const requeteRef = useRef(0);
 
   // ─── Chargement des locaux du mandat ───
   const chargerLocaux = useCallback(async () => {
@@ -493,28 +544,50 @@ export default function DetailMandat() {
       return;
     }
 
+    const idRequete = ++requeteRef.current;
+    const periodeDemandee = bornerPeriode(periode);
+
     try {
-      const res = await fetch(`${API_LOCAUX}?mandat=${encodeURIComponent(numero)}&periode=${encodeURIComponent(periode)}`);
+      const res = await fetch(
+        `${API_LOCAUX}?mandat=${encodeURIComponent(numero)}&periode=${encodeURIComponent(periodeDemandee)}&_=${Date.now()}`,
+        { headers: { "Cache-Control": "no-cache" } }
+      );
       const data = await res.json();
+
+      if (idRequete !== requeteRef.current) return; // période déjà changée
 
       if (data.success) {
         setMandat(data.mandat);
         setLocaux(data.locaux || []);
-        setLoyerNuAttenduGlobal(Number(data.loyer_nu_attendu_global || 0));
       } else {
+        setLocaux([]);
         console.log("Erreur locaux :", data.message, data.error);
       }
     } catch (e) {
+      if (idRequete !== requeteRef.current) return;
       console.log("Erreur locaux :", e);
     } finally {
-      setChargement(false);
-      setRefreshing(false);
+      if (idRequete === requeteRef.current) {
+        setChargement(false);
+        setRefreshing(false);
+      }
     }
   }, [numero, periode]);
 
   useEffect(() => {
     chargerLocaux();
   }, [chargerLocaux]);
+
+  // ✅ Changement de période : on vide les infos de l'ancienne période,
+  //    on affiche le chargement, puis useEffect recharge tout pour la nouvelle.
+  const changerPeriode = useCallback((nouvelle) => {
+    const p = bornerPeriode(nouvelle);
+    if (p === periode) return;
+    setChargement(true);
+    setLocaux([]);
+    setFiltre("Tous");
+    setPeriode(p);
+  }, [periode]);
 
   // ─── Données dérivées ───
   const compteurs = locaux.reduce((acc, l) => {
@@ -523,8 +596,9 @@ export default function DetailMandat() {
     return acc;
   }, {});
 
-  const liste =
-    filtre === "Tous" ? locaux : locaux.filter((l) => cleEtat(l.etat) === filtre);
+  const liste = locaux
+    .filter((l) => filtre === "Tous" || cleEtat(l.etat) === filtre)
+    .filter((l) => correspondRecherche(l, recherche));
 
   const nomMandat = titre || mandat?.intitule || "Détail du mandat";
   const lieu = [mandat?.quartier, mandat?.ville].filter(Boolean).join(", ");
@@ -551,39 +625,25 @@ export default function DetailMandat() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => {
+                // Si le mois a changé depuis l'ouverture, on ne reste pas sur une période future
+                const p = bornerPeriode(periode);
                 setRefreshing(true);
-                chargerLocaux();
+                if (p !== periode) changerPeriode(p);
+                else chargerLocaux();
               }}
             />
           }
         >
-          <EnteteMandat
-            titre={nomMandat}
+          <InfosMandat
             lieu={lieu}
             typeBien={typeBien}
-            total={locaux.length}
           />
 
           <SelecteurPeriode
             periode={periode}
-            onChange={setPeriode}
+            onChange={changerPeriode}
+            desactive={chargement}
           />
-
-          {/* ─── Loyer nu attendu GLOBAL du mandat pour la période ─── */}
-          <View
-            style={styles.totalRow}
-          >
-            <Text
-              style={styles.totalLabel}
-            >
-              Loyer nu attendu · {libellePeriode(periode)}
-            </Text>
-            <Text
-              style={styles.totalValeur}
-            >
-              {loyerNuAttenduGlobal.toLocaleString("fr-FR")} F
-            </Text>
-          </View>
 
           <TuilesEtat
             compteurs={compteurs}
@@ -596,6 +656,11 @@ export default function DetailMandat() {
           >
             Locaux du mandat
           </Text>
+
+          <Recherche
+            valeur={recherche}
+            onChange={setRecherche}
+          />
 
           <Filtres
             filtre={filtre}
@@ -626,9 +691,11 @@ export default function DetailMandat() {
               <Text
                 style={styles.emptyText}
               >
-                {filtre === "Tous"
-                  ? "Ce mandat n'a pas encore de local."
-                  : `Aucun local ${ETATS[filtre].label.toLowerCase()} pour ce mandat.`}
+                {recherche.trim()
+                  ? `Aucun local ne correspond à « ${recherche.trim()} ».`
+                  : filtre === "Tous"
+                    ? "Ce mandat n'a pas encore de local."
+                    : `Aucun local ${ETATS[filtre].label.toLowerCase()} pour ce mandat.`}
               </Text>
             </View>
           ) : (
@@ -661,76 +728,71 @@ const styles = StyleSheet.create({
   },
   content: { padding: 12, paddingBottom: 24 },
 
-  // ─── En-tête ───
-  hero: {
-    backgroundColor: COLORS.navy,
-    borderRadius: 16,
-    padding: 14,
-    shadowColor: COLORS.navy,
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4
-  },
-  heroTop: { flexDirection: "row", alignItems: "center", gap: 12 },
-  heroIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: "rgba(255,255,255,0.14)",
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  heroTexte: { flex: 1 },
-  heroTitre: { color: COLORS.white, fontSize: 16, fontWeight: "800" },
-  heroLieu: { color: "#B8C4DC", fontSize: 12, marginTop: 3 },
-
-  heroBas: {
+  // ─── Bandeau lieu / type ───
+  infosMandat: {
     flexDirection: "row",
-    alignItems: "flex-end",
+    alignItems: "center",
     justifyContent: "space-between",
-    marginTop: 14,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.12)"
+    gap: 8,
+    paddingHorizontal: 4
   },
-  heroTotal: { color: COLORS.gold, fontSize: 26, fontWeight: "800" },
-  heroTotalLabel: { color: "#B8C4DC", fontSize: 11, fontWeight: "600" },
-  heroTag: {
-    backgroundColor: "rgba(255,255,255,0.14)",
+  infosMandatItem: { flex: 1, flexDirection: "row", alignItems: "center", gap: 4 },
+  infosMandatTexte: { flex: 1, color: COLORS.navy, fontSize: 12, fontWeight: "600" },
+  infosMandatTag: {
+    backgroundColor: "#EAF2FF",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12
   },
-  heroTagText: { color: COLORS.white, fontSize: 11, fontWeight: "700" },
+  infosMandatTagTexte: { color: COLORS.blue, fontSize: 11, fontWeight: "700" },
+
+  // ─── Recherche ───
+  recherche: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: COLORS.white,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    marginTop: 10,
+    height: 42,
+    borderWidth: 1,
+    borderColor: "#E6EAF0"
+  },
+  rechercheInput: { flex: 1, fontSize: 13, color: COLORS.navy, paddingVertical: 0 },
 
   // ─── Sélecteur de période ───
+  periodeBloc: {
+    backgroundColor: COLORS.white,
+    borderRadius: 12,
+    marginTop: 10,
+    paddingBottom: 8
+  },
   periodeRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: COLORS.white,
-    borderRadius: 12,
     paddingHorizontal: 6,
-    paddingVertical: 4,
-    marginTop: 12
+    paddingVertical: 4
   },
-  periodeBtn: { padding: 6, borderRadius: 8 },
+  periodeBtn: { padding: 6, borderRadius: 8, backgroundColor: COLORS.light },
+  periodeBtnOff: { opacity: 0.35 },
+  periodeCentre: { alignItems: "center" },
   periodeLabel: { color: COLORS.navy, fontSize: 13, fontWeight: "800", textTransform: "capitalize" },
-
-  // ─── Loyer nu attendu GLOBAL ───
-  totalRow: {
-    flexDirection: "row",
+  periodeEnCours: { color: COLORS.blue, fontSize: 10, fontWeight: "700", marginTop: 1 },
+  moisRow: { gap: 6, paddingHorizontal: 8 },
+  moisChip: {
     alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: "#EAF2FF",
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginTop: 8
+    minWidth: 54,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    backgroundColor: COLORS.light
   },
-  totalLabel: { color: COLORS.navy, fontSize: 12, fontWeight: "700" },
-  totalValeur: { color: COLORS.navy, fontSize: 14, fontWeight: "800" },
+  moisChipActif: { backgroundColor: COLORS.navy },
+  moisChipMois: { color: COLORS.navy, fontSize: 12, fontWeight: "800", textTransform: "capitalize" },
+  moisChipAnnee: { color: COLORS.grey, fontSize: 10, fontWeight: "600", marginTop: 1 },
+  moisChipTexteActif: { color: COLORS.white },
 
   // ─── Tuiles d'état ───
   tuilesRow: { flexDirection: "row", gap: 8, marginTop: 12 },

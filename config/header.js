@@ -37,9 +37,9 @@ const COLORS = {
 const IMAGE_MAISON = require("../assets/images/maison2.jpg");
 
 const API_NOTIFICATIONS = "https://sidney-espace.sidneyespace.com/api/liste-notification.php";
+const API_CATEGORIE = "https://sidney-espace.sidneyespace.com/api/categorie-mandant.php";
 
 /* ═══════════════ HELPERS ═══════════════ */
-
 
 function formaterNom(nom = "") {
   const premier = String(nom).trim().split(" ")[0] || "";
@@ -59,6 +59,15 @@ function salutationSelonHeure() {
   const heure = new Date().getHours();
   if (heure >= 13) return "Bonsoir";
   return "Bonjour";
+}
+
+// Première valeur non vide parmi les sources possibles de la catégorie
+function categorieDepuisSources(...sources) {
+  for (const valeur of sources) {
+    const texte = String(valeur || "").trim();
+    if (texte !== "" && texte.toLowerCase() !== "client vip") return texte;
+  }
+  return "";
 }
 
 /* ═══════════════ SOUS-COMPOSANTS ═══════════════ */
@@ -219,6 +228,7 @@ export default function Header({
   civilite,
   sexe,
   role,
+  categorie,
   badgeLabel,
   notifCount = null, // null = le Header récupère lui-même le nombre de non lues
   onNotifPress,
@@ -274,6 +284,46 @@ export default function Header({
     if (onNotifPress) return onNotifPress();
     navigation.navigate("ListeNotification");
   };
+
+  // ─── Catégorie du mandant ───
+  // Ordre : prop categorie -> user / sessions -> API categorie-mandant.php
+  // L'ancien badgeLabel "Client VIP" est ignoré.
+  const categorieLocale = categorieDepuisSources(
+    categorie,
+    user?.categorie,
+    user?.categorie_mandant,
+    sessions?.categorie,
+    sessions?.categorie_mandant,
+    sessions?.user?.categorie
+  );
+
+  const [categorieInterne, setCategorieInterne] = useState("");
+
+  const chargerCategorie = useCallback(async () => {
+    if (!user?.matricule) return;
+    try {
+      const res = await fetch(`${API_CATEGORIE}?matricule=${encodeURIComponent(user.matricule)}`);
+      const data = await res.json().catch(() => null);
+      if (data?.success) setCategorieInterne(String(data.categorie || "").trim());
+    } catch (e) {
+      console.log("Erreur catégorie mandant :", e);
+    }
+  }, [user?.matricule]);
+
+  useEffect(() => {
+    if (categorieLocale !== "") return;
+    chargerCategorie();
+  }, [categorieLocale, chargerCategorie]);
+
+  useEffect(() => {
+    if (categorieLocale !== "") return;
+    const unsubscribe = navigation.addListener("focus", () => {
+      chargerCategorie();
+    });
+    return unsubscribe;
+  }, [navigation, categorieLocale, chargerCategorie]);
+
+  const categorieAffichee = categorieLocale !== "" ? categorieLocale : categorieInterne;
 
   // ─── Politesse : sexe dans sessions (priorité) → sinon prop sexe → sinon user.sexe ───
   const sexeMandant =
@@ -340,7 +390,7 @@ export default function Header({
             style={styles.imageFonduHaut}
           />
 
-          {/* Ligne : marque | séparateur | Mandant + Client VIP | cloche */}
+          {/* Ligne : marque | séparateur | Mandant + Catégorie | cloche */}
           <View
             style={styles.topRow}
           >
@@ -368,20 +418,23 @@ export default function Header({
                 </Text>
               </View>
 
-              <View
-                style={styles.pastilleVip}
-              >
-                <Ionicons
-                  name="star"
-                  size={12}
-                  color={COLORS.goldBright}
-                />
-                <Text
-                  style={styles.pastilleVipText}
+              {!!categorieAffichee && (
+                <View
+                  style={styles.pastilleCategorie}
                 >
-                  {badgeLabel || "Client VIP"}
-                </Text>
-              </View>
+                  <Ionicons
+                    name="star"
+                    size={12}
+                    color={COLORS.goldBright}
+                  />
+                  <Text
+                    style={styles.pastilleCategorieText}
+                    numberOfLines={1}
+                  >
+                    {categorieAffichee}
+                  </Text>
+                </View>
+              )}
             </View>
 
             <Cloche
@@ -599,7 +652,7 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
 
-  /* Pastilles Mandant / Client VIP — même largeur, alignées */
+  /* Pastilles Mandant / Catégorie — même largeur, alignées */
   pastilles: {
     gap: 6,
     alignItems: "stretch",
@@ -616,12 +669,13 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.gold,
   },
   pastilleMandatText: { color: COLORS.white, fontSize: 10, fontWeight: "800" },
-  pastilleVip: {
+  pastilleCategorie: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
     minWidth: 92,
+    maxWidth: 140,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 14,
@@ -629,7 +683,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.25)",
   },
-  pastilleVipText: { color: COLORS.white, fontSize: 10, fontWeight: "800" },
+  pastilleCategorieText: { color: COLORS.white, fontSize: 10, fontWeight: "800" },
 
   /* Cloche — alignée en haut du bloc, pas collée */
   cloche: {

@@ -52,7 +52,7 @@ const API_GESTIONNAIRE = "https://sidney-espace.sidneyespace.com/api/gestionnair
 const API_FACTURES_ATTENTE = "https://sidney-espace.sidneyespace.com/api/factures-en-attente.php";
 const API_FACTURES_VALIDEES = "https://sidney-espace.sidneyespace.com/api/factures-validees.php";
 const API_FIN_BAIL = "https://sidney-espace.sidneyespace.com/api/fin-bail-en-attente.php";
-const URL_RECHERCHE_BIENS = "https://groupesidney.com/immobilier/accueil";
+const API_BIENS_A_VENDRE = "https://sidney-espace.sidneyespace.com/api/biens-a-vendre.php";
 
 // "2026-10" -> "octobre 2026" | "10-2026" -> "octobre 2026"
 const libellePeriode = (periode) => {
@@ -325,6 +325,7 @@ export default function Accueil({ navigation }) {
   const [revenus, setRevenus] = useState(null);
   const [versement, setVersement] = useState(null);
   const [gestionnaire, setGestionnaire] = useState(null);
+  const [biensAVendre, setBiensAVendre] = useState(0);
   const [compteurs, setCompteurs] = useState({
     facturesAttente: 0,
     facturesValidees: 0,
@@ -371,7 +372,7 @@ export default function Accueil({ navigation }) {
     try {
       const base = `matricule=${encodeURIComponent(user.matricule || "")}&nom_prenom=${encodeURIComponent(user.nom_prenom || "")}`;
 
-      // ─── 7 API en parallèle ───
+      // ─── 8 API en parallèle ───
       const [
         resPatrimoine,
         resRevenus,
@@ -379,7 +380,8 @@ export default function Accueil({ navigation }) {
         resGestionnaire,
         resFacturesAttente,
         resFacturesValidees,
-        resFinBail
+        resFinBail,
+        resBiensAVendre
       ] = await Promise.all([
         fetch(`${API_PATRIMOINE}?${base}`),
         fetch(`${API_REVENUS}?${base}&periode=${encodeURIComponent(periode)}`),
@@ -387,7 +389,8 @@ export default function Accueil({ navigation }) {
         fetch(`${API_GESTIONNAIRE}?${base}`),
         fetch(`${API_FACTURES_ATTENTE}?matricule=${encodeURIComponent(user.matricule || "")}`),
         fetch(`${API_FACTURES_VALIDEES}?matricule=${encodeURIComponent(user.matricule || "")}`),
-        fetch(`${API_FIN_BAIL}?matricule=${encodeURIComponent(user.matricule || "")}`)
+        fetch(`${API_FIN_BAIL}?matricule=${encodeURIComponent(user.matricule || "")}`),
+        fetch(`${API_BIENS_A_VENDRE}?matricule=${encodeURIComponent(user.matricule || "")}`)
       ]);
 
       const dataPatrimoine = await resPatrimoine.json();
@@ -397,6 +400,7 @@ export default function Accueil({ navigation }) {
       const dataFacturesAttente = await resFacturesAttente.json().catch(() => ({}));
       const dataFacturesValidees = await resFacturesValidees.json().catch(() => ({}));
       const dataFinBail = await resFinBail.json().catch(() => ({}));
+      const dataBiensAVendre = await resBiensAVendre.json().catch(() => ({}));
 
       if (dataPatrimoine.success) {
         setPatrimoine(dataPatrimoine.patrimoine);
@@ -426,6 +430,17 @@ export default function Accueil({ navigation }) {
           ? dataFinBail.fins_bail.length
           : 0
       });
+
+      // ─── Biens à vendre : total de l'API, sinon longueur du tableau ───
+      if (dataBiensAVendre.success) {
+        setBiensAVendre(
+          typeof dataBiensAVendre.total === "number"
+            ? dataBiensAVendre.total
+            : Array.isArray(dataBiensAVendre.biens)
+              ? dataBiensAVendre.biens.length
+              : 0
+        );
+      }
     } catch (e) {
       console.log("Erreur accueil :", e);
     } finally {
@@ -498,7 +513,6 @@ export default function Accueil({ navigation }) {
       <Header
         variant="home"
         role="Mandant"
-        badgeLabel="Client VIP"
         onSupportPress={() => navigation.navigate("Support")}
       />
 
@@ -753,11 +767,11 @@ export default function Accueil({ navigation }) {
               icone="pricetag-outline"
               couleur={COLORS.gold}
               fond="#FDF3DD"
-              valeur={patrimoine?.total_mandats || 0}
+              valeur={biensAVendre}
               label="Biens à vendre"
               description="Découvrez les biens mis en vente."
               bouton="Voir à vendre"
-              onPress={() => Linking.openURL(URL_RECHERCHE_BIENS)}
+              onPress={() => navigation.navigate("BiensAVendre")}
             />
           </View>
         </SectionAnimee>

@@ -64,28 +64,12 @@ const SECTIONS = [
     titre: "Documents",
     items: [
       {
-        icon: "receipt-outline",
-        label: "Factures en attente",
-        sous: "Factures à payer",
-        couleur: COLORS.orange,
-        fond: "#FEF3E2",
-        route: "FacturesEnAttente"
-      },
-      {
-        icon: "checkmark-done-outline",
-        label: "Factures validées",
-        sous: "Factures déjà payées",
-        couleur: COLORS.green,
-        fond: "#E8F5E9",
-        route: "FacturesValidees"
-      },
-      {
-        icon: "clipboard-outline",
-        label: "Fin de bail en attente",
-        sous: "Documents à signer",
-        couleur: COLORS.blue,
-        fond: "#EAF2FF",
-        route: "FinBailEnAttente"
+        icon: "document-text-outline",
+        label: "Mandat PDF",
+        sous: "Mes documents enregistrés",
+        couleur: COLORS.danger,
+        fond: "#FDECEA",
+        route: "ArchivesMandant"
       }
     ]
   },
@@ -160,8 +144,6 @@ export default function Compte({ navigation }) {
       return;
     }
 
-    // On ne peut pas activer ici : le mot de passe n'est pas connu dans Compte.
-    // Il faut passer par une connexion avec mot de passe pour l'enregistrer.
     Alert.alert(
       "Activer l'empreinte",
       "Pour activer la connexion par empreinte, déconnecte-toi puis reconnecte-toi une fois avec ton mot de passe. On te proposera d'activer l'empreinte.",
@@ -213,49 +195,74 @@ export default function Compte({ navigation }) {
   const telephone = mandant?.telephone || "+225 07 00 00 00 00";
 
   return (
-    <View style={styles.screen}>
-      {/* HEADER */}
+    <View
+      style={styles.screen}
+    >
       <Header
         title="Mon Compte"
         showBack={false}
         rightIcon="settings-outline"
       />
 
-      {/* CONTENU (feuille qui chevauche le header) */}
-      <View style={styles.sheet}>
+      <View
+        style={styles.sheet}
+      >
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.content}
         >
-          {/* ── PROFIL : icône à gauche, infos à droite ── */}
-          <View style={styles.profileCard}>
-            <View style={styles.avatar}>
-              <Ionicons name="person" size={32} color={COLORS.white} />
+          {/* ── PROFIL ── */}
+          <View
+            style={styles.profileCard}
+          >
+            <View
+              style={styles.avatar}
+            >
+              <Ionicons
+                name="person"
+                size={32}
+                color={COLORS.white}
+              />
             </View>
 
-            <View style={styles.profileInfos}>
-              <Text style={styles.name} numberOfLines={1}>
+            <View
+              style={styles.profileInfos}
+            >
+              <Text
+                style={styles.name}
+                numberOfLines={1}
+              >
                 {nom}
               </Text>
 
-              <View style={styles.contactRow}>
+              <View
+                style={styles.contactRow}
+              >
                 <Ionicons
                   name="mail-outline"
                   size={14}
                   color={COLORS.grey}
                 />
-                <Text style={styles.contactText} numberOfLines={1}>
+                <Text
+                  style={styles.contactText}
+                  numberOfLines={1}
+                >
                   {email}
                 </Text>
               </View>
 
-              <View style={styles.contactRow}>
+              <View
+                style={styles.contactRow}
+              >
                 <Ionicons
                   name="call-outline"
                   size={14}
                   color={COLORS.grey}
                 />
-                <Text style={styles.contactText} numberOfLines={1}>
+                <Text
+                  style={styles.contactText}
+                  numberOfLines={1}
+                >
                   {telephone}
                 </Text>
               </View>
@@ -263,20 +270,40 @@ export default function Compte({ navigation }) {
           </View>
 
           {/* ── SÉCURITÉ : BIOMÉTRIE ── */}
-          <Text style={styles.sectionTitre}>Sécurité</Text>
-          <View style={styles.sectionCard}>
-            <View style={styles.menuItem}>
-              <View style={styles.rowLeft}>
-                <View style={[styles.iconBox, { backgroundColor: "#EAF2FF" }]}>
+          <Text
+            style={styles.sectionTitre}
+          >
+            Sécurité
+          </Text>
+          <View
+            style={styles.sectionCard}
+          >
+            <View
+              style={styles.menuItem}
+            >
+              <View
+                style={styles.rowLeft}
+              >
+                <View
+                  style={[styles.iconBox, { backgroundColor: "#EAF2FF" }]}
+                >
                   <Ionicons
                     name="finger-print"
                     size={18}
                     color={COLORS.blue}
                   />
                 </View>
-                <View style={styles.menuTextWrap}>
-                  <Text style={styles.menuText}>Connexion par empreinte</Text>
-                  <Text style={styles.menuSous}>
+                <View
+                  style={styles.menuTextWrap}
+                >
+                  <Text
+                    style={styles.menuText}
+                  >
+                    Connexion par empreinte
+                  </Text>
+                  <Text
+                    style={styles.menuSous}
+                  >
                     {biometrieOn
                       ? "Activée — empreinte / visage"
                       : "Désactivée — connexion par mot de passe"}
@@ -294,10 +321,18 @@ export default function Compte({ navigation }) {
 
           {/* ── SECTIONS ── */}
           {SECTIONS.map((section) => (
-            <View key={section.titre}>
-              <Text style={styles.sectionTitre}>{section.titre}</Text>
+            <View
+              key={section.titre}
+            >
+              <Text
+                style={styles.sectionTitre}
+              >
+                {section.titre}
+              </Text>
 
-              <View style={styles.sectionCard}>
+              <View
+                style={styles.sectionCard}
+              >
                 {section.items.map((item, index) => (
                   <TouchableOpacity
                     key={item.label}
@@ -310,7 +345,9 @@ export default function Compte({ navigation }) {
                     accessibilityLabel={item.label}
                     onPress={() => navigation.navigate(item.route)}
                   >
-                    <View style={styles.rowLeft}>
+                    <View
+                      style={styles.rowLeft}
+                    >
                       <View
                         style={[styles.iconBox, { backgroundColor: item.fond }]}
                       >
@@ -320,9 +357,19 @@ export default function Compte({ navigation }) {
                           color={item.couleur}
                         />
                       </View>
-                      <View style={styles.menuTextWrap}>
-                        <Text style={styles.menuText}>{item.label}</Text>
-                        <Text style={styles.menuSous}>{item.sous}</Text>
+                      <View
+                        style={styles.menuTextWrap}
+                      >
+                        <Text
+                          style={styles.menuText}
+                        >
+                          {item.label}
+                        </Text>
+                        <Text
+                          style={styles.menuSous}
+                        >
+                          {item.sous}
+                        </Text>
                       </View>
                     </View>
                     <Ionicons
@@ -349,10 +396,18 @@ export default function Compte({ navigation }) {
               size={18}
               color={COLORS.danger}
             />
-            <Text style={styles.logoutText}>Déconnexion</Text>
+            <Text
+              style={styles.logoutText}
+            >
+              Déconnexion
+            </Text>
           </TouchableOpacity>
 
-          <Text style={styles.version}>Version 1.0.0 • SIDNEY ESPACE</Text>
+          <Text
+            style={styles.version}
+          >
+            Version 1.0.0 • SIDNEY ESPACE
+          </Text>
         </ScrollView>
       </View>
     </View>
@@ -362,7 +417,6 @@ export default function Compte({ navigation }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.navy },
 
-  // Feuille arrondie
   sheet: {
     flex: 1,
     backgroundColor: COLORS.light,
@@ -373,7 +427,6 @@ const styles = StyleSheet.create({
   content: { padding: 14, paddingBottom: 28 },
   rowLeft: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1 },
 
-  // Profil : avatar à gauche, infos à droite, centrés verticalement
   profileCard: {
     backgroundColor: COLORS.white,
     borderRadius: 18,
@@ -415,7 +468,6 @@ const styles = StyleSheet.create({
   },
   contactText: { color: COLORS.greyDark, fontSize: 13, flex: 1 },
 
-  // Titre de section
   sectionTitre: {
     color: COLORS.navy,
     fontSize: 13,
@@ -424,7 +476,6 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     marginLeft: 4
   },
-  // Une seule carte par section, lignes séparées
   sectionCard: {
     backgroundColor: COLORS.white,
     borderRadius: 14,
@@ -433,7 +484,6 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border
   },
 
-  // Ligne de menu
   menuItem: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -456,7 +506,6 @@ const styles = StyleSheet.create({
   menuText: { fontWeight: "700", color: COLORS.navy, fontSize: 13.5 },
   menuSous: { color: COLORS.grey, fontSize: 11, marginTop: 2 },
 
-  // Déconnexion
   logout: {
     backgroundColor: COLORS.white,
     borderRadius: 14,
