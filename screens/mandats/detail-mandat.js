@@ -87,7 +87,7 @@ const correspondRecherche = (local, recherche) => {
   const mots = normaliser(recherche).split(/\s+/).filter(Boolean);
   if (mots.length === 0) return true;
   const etat = ETATS[cleEtat(local.etat)]?.label || local.etat;
-  const texte = normaliser([local.intitule, local.code, local.nom_locataire, local.profession, etat].join(" "));
+  const texte = normaliser([local.intitule, local.code, local.nom_locataire, local.profession, local.motif_local_inactif, etat].join(" "));
   return mots.every((m) => texte.includes(m));
 };
 
@@ -354,6 +354,7 @@ function Filtres({ filtre, total, compteurs, onChange }) {
 }
 
 // ─── Card d'un local : intitulé + locataire + profession + dates du contrat ───
+// Si le local est Inactif : on affiche le motif local inactif.
 function LigneLocal({ local }) {
   const cle = cleEtat(local.etat);
   const e = cle ? ETATS[cle] : null;
@@ -363,6 +364,8 @@ function LigneLocal({ local }) {
   const dateFinDernierContrat = formaterDate(local.date_fin_dernier_contrat);
   const duree = dureeVacance(local.date_fin_dernier_contrat);
   const estVacant = cle === "Vacant";
+  const estInactif = cle === "Inactif";
+  const motifInactif = String(local.motif_local_inactif || "").trim();
 
   return (
     <View
@@ -467,6 +470,21 @@ function LigneLocal({ local }) {
                 </Text>
               </Text>
             )}
+          </View>
+        ) : estInactif ? (
+          <View
+            style={styles.infosContrat}
+          >
+            <Text
+              style={styles.infoLigne}
+            >
+              Motif d'inactivation :{" "}
+              <Text
+                style={[styles.infoValeur, { color: "#8A94A6" }]}
+              >
+                {motifInactif || "Motif non renseigné"}
+              </Text>
+            </Text>
           </View>
         ) : (
           <View

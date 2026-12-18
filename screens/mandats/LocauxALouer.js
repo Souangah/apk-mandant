@@ -32,13 +32,16 @@ const COLORS = {
   white: "#FFFFFF",
   orange: "#E65100",
   green: "#2E7D32",
+  whatsapp: "#25D366",
   danger: "#E53935",
   purple: "#7C4DFF",
   black: "#000000",
   border: "#E6EAF0"
 };
 
-const API_LOCAUX_A_LOUER = "https://sidney-espace.sidneyespace.com/api/locaux-a-louer.php";
+const API_LOCAUX_MES = "https://sidney-espace.sidneyespace.com/api/locaux-a-louer.php";
+const API_LOCAUX_AUTRES = "https://sidney-espace.sidneyespace.com/api/locaux-a-louer-autres.php";
+const WHATSAPP_SERVICE = "0101513030";
 
 /* ════════════════════════════════════════════════════════════
    1. FONCTION PRINCIPALE (en première position)
@@ -48,7 +51,9 @@ export default function LocauxALouer() {
   const navigation = useNavigation();
   const { user } = useGlobalUser();
 
-  const [locaux, setLocaux] = useState([]);
+  const [onglet, setOnglet] = useState("miens"); // "miens" | "autres"
+  const [mesLocaux, setMesLocaux] = useState([]);
+  const [autresLocaux, setAutresLocaux] = useState([]);
   const [recherche, setRecherche] = useState("");
   const [chargement, setChargement] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -62,13 +67,23 @@ export default function LocauxALouer() {
 
     try {
       const base = `matricule=${encodeURIComponent(user.matricule || "")}&nom_prenom=${encodeURIComponent(user.nom_prenom || "")}`;
-      const res = await fetch(`${API_LOCAUX_A_LOUER}?${base}`);
-      const data = await res.json();
 
-      if (data.success) {
-        setLocaux(data.locaux || []);
+      const [resMiens, resAutres] = await Promise.all([
+        fetch(`${API_LOCAUX_MES}?${base}`),
+        fetch(`${API_LOCAUX_AUTRES}?${base}`)
+      ]);
+      const [dataMiens, dataAutres] = await Promise.all([resMiens.json(), resAutres.json()]);
+
+      if (dataMiens.success) {
+        setMesLocaux(dataMiens.locaux || []);
       } else {
-        console.log("Erreur locaux à louer :", data.message, data.error);
+        console.log("Erreur mes locaux à louer :", dataMiens.message, dataMiens.error);
+      }
+
+      if (dataAutres.success) {
+        setAutresLocaux(dataAutres.locaux || []);
+      } else {
+        console.log("Erreur autres locaux à louer :", dataAutres.message, dataAutres.error);
       }
     } catch (e) {
       console.log("Erreur locaux à louer :", e);
@@ -82,17 +97,24 @@ export default function LocauxALouer() {
     chargerLocaux();
   }, [chargerLocaux]);
 
-  // Recherche sur intitulé / mandat / quartier / ville
+  const locauxOnglet = onglet === "miens" ? mesLocaux : autresLocaux;
+
   const liste = useMemo(() => {
     const texte = recherche.trim().toLowerCase();
-    if (texte === "") return locaux;
-    return locaux.filter((l) =>
+    if (texte === "") return locauxOnglet;
+    return locauxOnglet.filter((l) =>
       String(l.intitule || "").toLowerCase().includes(texte)
-      || String(l.mandat_intitule || "").toLowerCase().includes(texte)
+      || (onglet === "miens" && String(l.mandat_intitule || "").toLowerCase().includes(texte))
       || String(l.mandat_quartier || "").toLowerCase().includes(texte)
       || String(l.mandat_ville || "").toLowerCase().includes(texte)
     );
-  }, [locaux, recherche]);
+  }, [locauxOnglet, recherche, onglet]);
+
+  const changerOnglet = (nouvelOnglet) => {
+    if (nouvelOnglet === onglet) return;
+    setOnglet(nouvelOnglet);
+    setRecherche("");
+  };
 
   const enTete = (
     <View>
@@ -107,12 +129,43 @@ export default function LocauxALouer() {
       <Header title="Locaux à louer" showBack={true} onBack={() => navigation.goBack()} />
 
       <View style={styles.sheet}>
-        {/* Recherche fixe en haut */}
+        <View style={styles.onglets}>
+          <TouchableOpacity
+            style={[styles.onglet, onglet === "miens" && styles.ongletActif]}
+            onPress={() => changerOnglet("miens")}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.ongletTexte, onglet === "miens" && styles.ongletTexteActif]}>
+              Mes locaux
+            </Text>
+            <View style={[styles.ongletBadge, onglet === "miens" && styles.ongletBadgeActif]}>
+              <Text style={[styles.ongletBadgeTexte, onglet === "miens" && styles.ongletBadgeTexteActif]}>
+                {mesLocaux.length}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.onglet, onglet === "autres" && styles.ongletActif]}
+            onPress={() => changerOnglet("autres")}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.ongletTexte, onglet === "autres" && styles.ongletTexteActif]}>
+              Autres locaux
+            </Text>
+            <View style={[styles.ongletBadge, onglet === "autres" && styles.ongletBadgeActif]}>
+              <Text style={[styles.ongletBadgeTexte, onglet === "autres" && styles.ongletBadgeTexteActif]}>
+                {autresLocaux.length}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+
         <View style={styles.rechercheBox}>
           <Ionicons name="search" size={15} color={COLORS.grey} />
           <TextInput
             style={styles.rechercheInput}
-            placeholder="Rechercher un local, un mandat, un quartier..."
+            placeholder={onglet === "autres" ? "Rechercher un local, un quartier..." : "Rechercher un local, un mandat, un quartier..."}
             placeholderTextColor={COLORS.grey}
             value={recherche}
             onChangeText={setRecherche}
@@ -128,7 +181,13 @@ export default function LocauxALouer() {
         <FlatList
           data={chargement ? [] : liste}
           keyExtractor={(item, index) => String(item.code ?? index)}
-          renderItem={({ item }) => <CarteLocalALouer local={item} />}
+          renderItem={({ item }) => (
+            <CarteLocalALouer
+              local={item}
+              user={user}
+              autre={onglet === "autres"}
+            />
+          )}
           ListHeaderComponent={chargement ? null : enTete}
           ListEmptyComponent={
             chargement ? (
@@ -144,7 +203,9 @@ export default function LocauxALouer() {
                 <Text style={styles.emptyText}>
                   {recherche
                     ? "Aucun local ne correspond à votre recherche."
-                    : "Bonne nouvelle : tous vos locaux sont occupés."}
+                    : onglet === "miens"
+                      ? "Bonne nouvelle : tous vos locaux sont occupés."
+                      : "Aucun autre local vacant pour le moment."}
                 </Text>
               </View>
             )
@@ -174,19 +235,16 @@ export default function LocauxALouer() {
 const dateValide = (date) => {
   const d = String(date || "").trim();
   if (!d || d.startsWith("0000-00-00")) return null;
-  // "2026-12-15 10:30:00" -> format ISO lisible par tous les moteurs JS
   const dt = new Date(d.replace(" ", "T"));
   return isNaN(dt.getTime()) ? null : dt;
 };
 
-// "2024-10-12" -> "12 oct. 2024"
 const formaterDate = (date) => {
   const dt = dateValide(date);
   if (!dt) return "";
   return dt.toLocaleDateString("fr-FR", { day: "2-digit", month: "short", year: "numeric" });
 };
 
-// "2024-10-12 14:30:00" -> "12 oct. 2024 à 14:30" (sans heure si 00:00)
 const formaterDateHeure = (date) => {
   const dt = dateValide(date);
   if (!dt) return "";
@@ -198,7 +256,6 @@ const formaterDateHeure = (date) => {
 
 const formaterPrix = (valeur) => Number(valeur || 0).toLocaleString("fr-FR");
 
-// Nombre de jours de vacance (null si pas de date)
 const joursVacance = (date) => {
   const debut = dateValide(date);
   if (!debut) return null;
@@ -208,7 +265,6 @@ const joursVacance = (date) => {
   return Math.max(0, Math.floor((aujourdHui - debut) / (1000 * 60 * 60 * 24)));
 };
 
-// Ex : "3 mois et 12 jours" | "1 mois" | "12 jours" | "Aujourd'hui"
 const dureeVacance = (date) => {
   const debut = dateValide(date);
   if (!debut) return "";
@@ -234,7 +290,6 @@ const dureeVacance = (date) => {
   return `${mois} mois et ${jours} jour${jours > 1 ? "s" : ""}`;
 };
 
-// Couleur selon la durée de vacance
 const niveauVacance = (jours) => {
   if (jours === null) return null;
   if (jours < 30) return { couleur: COLORS.green, fond: "#E8F5E9", label: "Récent" };
@@ -242,7 +297,6 @@ const niveauVacance = (jours) => {
   return { couleur: COLORS.danger, fond: "#FDECEA", label: "Longue vacance" };
 };
 
-// Couleur selon l'état d'une visite (texte libre en base)
 const couleurEtatVisite = (etat) => {
   const e = String(etat || "").toLowerCase();
   if (/(annul|rejet|refus|echec|échec)/.test(e)) return { couleur: COLORS.danger, fond: "#FDECEA" };
@@ -252,7 +306,6 @@ const couleurEtatVisite = (etat) => {
   return { couleur: COLORS.orange, fond: "#FFF3E0" };
 };
 
-// Type de vidéo à partir du lien : youtube / tiktok / autre
 const typeVideo = (url) => {
   const u = String(url || "").toLowerCase();
   if (u.includes("youtube") || u.includes("youtu.be")) return "youtube";
@@ -270,7 +323,6 @@ const ouvrirVideo = async (url) => {
   }
 };
 
-// ─── Localiser : ouvre Google Maps sur les coordonnées du mandat (= du local) ───
 const localiser = async (local) => {
   const lat = Number(local?.latitude);
   const lng = Number(local?.longitude);
@@ -282,7 +334,30 @@ const localiser = async (local) => {
   try {
     await Linking.openURL(url);
   } catch (e) {
-    Alert.alert("Maps indisponible", "Impossible d'ouvrir Google Maps.");
+    Alert.alert("Maps indisponible", "Impossible d'ouvrir 【entity-Google Maps¦canonical_name=Google Maps】.");
+  }
+};
+
+// WhatsApp service client, sans le nom du mandat / mandant
+const contacterWhatsApp = async (local, user) => {
+  const numero = "225" + WHATSAPP_SERVICE.replace(/[\s+-]/g, "");
+  const lieu = [local.mandat_quartier, local.mandat_ville].filter(Boolean).join(", ");
+  const lignes = [
+    `Bonjour, je suis ${user?.nom_prenom || "un mandant"}, je suis intéressé par ce local à louer :`,
+    `Local : ${local.intitule || "Local à louer"}`,
+    lieu ? `Lieu : ${lieu}` : null,
+    String(local.nombre_piece || "").trim() ? `Pièces : ${local.nombre_piece}` : null,
+    `Loyer : ${formaterPrix(local.prix_loyer1)} F CFA`
+  ].filter(Boolean);
+  const message = encodeURIComponent(lignes.join("\n"));
+  try {
+    await Linking.openURL(`https://wa.me/${numero}?text=${message}`);
+  } catch (e) {
+    try {
+      await Linking.openURL(`https://api.whatsapp.com/send?phone=${numero}&text=${message}`);
+    } catch (e2) {
+      Alert.alert("WhatsApp", "Impossible d'ouvrir WhatsApp.");
+    }
   }
 };
 
@@ -314,7 +389,7 @@ function LigneInfo({ icone, label, valeur }) {
 }
 
 /* ════════════════════════════════════════════════════════════
-   4. VISIONNEUSE PLEIN ÉCRAN : toutes les photos, swipe + flèches
+   4. VISIONNEUSE PLEIN ÉCRAN
    ════════════════════════════════════════════════════════════ */
 
 function VisionneusePleinEcran({ visible, photos, indexInitial, onFermer }) {
@@ -391,7 +466,7 @@ function VisionneusePleinEcran({ visible, photos, indexInitial, onFermer }) {
 }
 
 /* ════════════════════════════════════════════════════════════
-   5. DÉTAIL DES VISITES (fenêtre du bas)
+   5. DÉTAIL DES VISITES
    ════════════════════════════════════════════════════════════ */
 
 function CarteVisite({ visite, numero }) {
@@ -399,7 +474,6 @@ function CarteVisite({ visite, numero }) {
 
   return (
     <View style={styles.visiteCard}>
-      {/* En-tête : numéro + client + état */}
       <View style={styles.visiteEntete}>
         <View style={styles.visiteNumero}>
           <Text style={styles.visiteNumeroTexte}>{numero}</Text>
@@ -419,7 +493,6 @@ function CarteVisite({ visite, numero }) {
         )}
       </View>
 
-      {/* Infos */}
       <View style={styles.visiteCorps}>
         <LigneInfo icone="bookmark-outline" label="Type de réservation" valeur={visite.type_reservation} />
         <LigneInfo icone="calendar-outline" label="Réservé le" valeur={formaterDate(visite.date_reservation)} />
@@ -458,7 +531,6 @@ function FenetreVisites({ visible, local, onFermer }) {
             </TouchableOpacity>
           </View>
 
-          {/* Résumé */}
           <View style={styles.fenetreResume}>
             <Puce
               icone="bookmark"
@@ -496,9 +568,9 @@ function FenetreVisites({ visible, local, onFermer }) {
    6. CARTE D'UN LOCAL À LOUER
    ════════════════════════════════════════════════════════════ */
 
-function CarteLocalALouer({ local }) {
+function CarteLocalALouer({ local, user, autre }) {
   const { width } = useWindowDimensions();
-  const largeurPhoto = width - 24; // padding 12 de chaque côté
+  const largeurPhoto = width - 24;
 
   const refGalerie = useRef(null);
   const [photoActive, setPhotoActive] = useState(0);
@@ -549,7 +621,6 @@ function CarteLocalALouer({ local }) {
 
   return (
     <View style={styles.card}>
-      {/* ─── GALERIE ─── */}
       {photos.length > 0 ? (
         <View>
           <ScrollView
@@ -568,10 +639,8 @@ function CarteLocalALouer({ local }) {
             ))}
           </ScrollView>
 
-          {/* Voile sombre en bas pour la lisibilité */}
           <View style={styles.voileBas} pointerEvents="none" />
 
-          {/* Haut : badge vacant + agrandir */}
           <View style={styles.overlayHaut} pointerEvents="box-none">
             <View style={styles.badgeVacant}>
               <View style={styles.pointBlanc} />
@@ -582,7 +651,6 @@ function CarteLocalALouer({ local }) {
             </TouchableOpacity>
           </View>
 
-          {/* Bas : compteur photos + vidéo + localiser */}
           <View style={styles.overlayBas} pointerEvents="box-none">
             <View style={styles.pilluleSombre}>
               <Ionicons name="images-outline" size={12} color={COLORS.white} />
@@ -617,7 +685,6 @@ function CarteLocalALouer({ local }) {
         </View>
       )}
 
-      {/* Miniatures */}
       {photos.length > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.miniaturesRow}>
           {photos.map((photo, index) => (
@@ -645,9 +712,7 @@ function CarteLocalALouer({ local }) {
         onFermer={() => setVisitesOuvertes(false)}
       />
 
-      {/* ─── CONTENU ─── */}
       <View style={styles.cardContenu}>
-        {/* Titre */}
         <Text style={styles.intitule} numberOfLines={2}>
           {local.intitule}
         </Text>
@@ -661,9 +726,9 @@ function CarteLocalALouer({ local }) {
           </View>
         )}
 
-        {/* Puces : mandat, pièces */}
+        {/* Puces : mandat masqué pour les autres locaux */}
         <View style={styles.pucesRow}>
-          {!!String(local.mandat_intitule || "").trim() && (
+          {!autre && !!String(local.mandat_intitule || "").trim() && (
             <Puce icone="document-text-outline" texte={local.mandat_intitule} />
           )}
           {!!pieces && <Puce icone="grid-outline" texte={`${pieces} pièce(s)`} />}
@@ -672,24 +737,35 @@ function CarteLocalALouer({ local }) {
           )}
         </View>
 
-        {/* Prix */}
-        <View style={styles.prixRow}>
-          <View style={[styles.prixBox, styles.prixPrincipal]}>
-            <Text style={[styles.prixLabel, { color: "#CBD5E1" }]}>Prix loyer 1</Text>
-            <Text style={[styles.prixValeur, { color: COLORS.white }]}>
-              {formaterPrix(local.prix_loyer1)} <Text style={styles.prixDevise}>F CFA</Text>
-            </Text>
+        {/* Prix : loyer 1 seul et bien positionné pour les autres */}
+        {autre ? (
+          <View style={styles.prixRow}>
+            <View style={[styles.prixBox, styles.prixPrincipal, styles.prixBoxAutre]}>
+              <Text style={[styles.prixLabel, { color: "#CBD5E1" }]}>Loyer</Text>
+              <Text style={[styles.prixValeur, { color: COLORS.white }]}>
+                {formaterPrix(local.prix_loyer1)} <Text style={styles.prixDevise}>F CFA</Text>
+              </Text>
+            </View>
+            <View style={styles.prixBoxVide} />
           </View>
-          <View style={styles.prixBox}>
-            <Text style={styles.prixLabel}>Prix loyer 2</Text>
-            <Text style={styles.prixValeur}>
-              {loyer2 > 0 ? formaterPrix(loyer2) : "—"}{" "}
-              {loyer2 > 0 && <Text style={[styles.prixDevise, { color: COLORS.grey }]}>F CFA</Text>}
-            </Text>
+        ) : (
+          <View style={styles.prixRow}>
+            <View style={[styles.prixBox, styles.prixPrincipal]}>
+              <Text style={[styles.prixLabel, { color: "#CBD5E1" }]}>Prix loyer 1</Text>
+              <Text style={[styles.prixValeur, { color: COLORS.white }]}>
+                {formaterPrix(local.prix_loyer1)} <Text style={styles.prixDevise}>F CFA</Text>
+              </Text>
+            </View>
+            <View style={styles.prixBox}>
+              <Text style={styles.prixLabel}>Prix loyer 2</Text>
+              <Text style={styles.prixValeur}>
+                {loyer2 > 0 ? formaterPrix(loyer2) : "—"}{" "}
+                {loyer2 > 0 && <Text style={[styles.prixDevise, { color: COLORS.grey }]}>F CFA</Text>}
+              </Text>
+            </View>
           </View>
-        </View>
+        )}
 
-        {/* Vacance */}
         {!!dateFin && niveau && (
           <View style={[styles.vacanceBox, { backgroundColor: niveau.fond, borderLeftColor: niveau.couleur }]}>
             <Ionicons name="time-outline" size={18} color={niveau.couleur} />
@@ -705,7 +781,6 @@ function CarteLocalALouer({ local }) {
           </View>
         )}
 
-        {/* ─── Activité : réservations + visites ─── */}
         <View style={styles.activiteBox}>
           <View style={styles.activiteRow}>
             <View style={styles.activiteItem}>
@@ -748,7 +823,6 @@ function CarteLocalALouer({ local }) {
           </TouchableOpacity>
         </View>
 
-        {/* Description */}
         {!!details && (
           <View style={styles.detailsBox}>
             <Text style={styles.detailsTitre}>Description</Text>
@@ -763,7 +837,6 @@ function CarteLocalALouer({ local }) {
           </View>
         )}
 
-        {/* Actions */}
         <View style={styles.actionsRow}>
           <TouchableOpacity style={styles.boutonSecondaire} activeOpacity={0.8} onPress={partager}>
             <Ionicons name="share-social-outline" size={14} color={COLORS.navy} />
@@ -782,6 +855,17 @@ function CarteLocalALouer({ local }) {
             </TouchableOpacity>
           )}
         </View>
+
+        {autre && (
+          <TouchableOpacity
+            style={styles.boutonWhatsApp}
+            activeOpacity={0.85}
+            onPress={() => contacterWhatsApp(local, user)}
+          >
+            <Ionicons name="logo-whatsapp" size={16} color={COLORS.white} />
+            <Text style={styles.boutonWhatsAppTexte}>Contacter sur WhatsApp</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </View>
   );
@@ -806,7 +890,39 @@ const styles = StyleSheet.create({
   flex1: { flex: 1 },
   desactive: { opacity: 0.45 },
 
-  // ─── Recherche ───
+  onglets: {
+    flexDirection: "row",
+    backgroundColor: COLORS.white,
+    borderRadius: 12,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginBottom: 10
+  },
+  onglet: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 9
+  },
+  ongletActif: { backgroundColor: COLORS.navy },
+  ongletTexte: { fontSize: 12, fontWeight: "800", color: COLORS.grey },
+  ongletTexteActif: { color: COLORS.white },
+  ongletBadge: {
+    minWidth: 20,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 10,
+    backgroundColor: COLORS.light,
+    alignItems: "center"
+  },
+  ongletBadgeActif: { backgroundColor: "rgba(255,255,255,0.25)" },
+  ongletBadgeTexte: { fontSize: 10, fontWeight: "800", color: COLORS.grey },
+  ongletBadgeTexteActif: { color: COLORS.white },
+
   rechercheBox: {
     flexDirection: "row",
     alignItems: "center",
@@ -820,10 +936,8 @@ const styles = StyleSheet.create({
     marginBottom: 10
   },
   rechercheInput: { flex: 1, fontSize: 12, color: COLORS.navy, padding: 0 },
-
   total: { color: COLORS.grey, fontSize: 11, fontWeight: "700", marginBottom: 8 },
 
-  // ─── Carte ───
   card: {
     backgroundColor: COLORS.white,
     borderRadius: 16,
@@ -912,7 +1026,6 @@ const styles = StyleSheet.create({
   },
   sansPhotoText: { color: COLORS.grey, fontSize: 11, marginTop: 4 },
 
-  // ─── Contenu ───
   cardContenu: { padding: 12 },
   intitule: { fontSize: 14.5, fontWeight: "900", color: COLORS.navy },
   lieuRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
@@ -939,6 +1052,8 @@ const styles = StyleSheet.create({
     paddingVertical: 9
   },
   prixPrincipal: { backgroundColor: COLORS.navy },
+  prixBoxAutre: { flex: 1 },
+  prixBoxVide: { flex: 1 },
   prixLabel: { color: COLORS.grey, fontSize: 9.5, fontWeight: "700" },
   prixValeur: { color: COLORS.navy, fontSize: 15, fontWeight: "900", marginTop: 2 },
   prixDevise: { fontSize: 9.5, fontWeight: "700", color: "#CBD5E1" },
@@ -958,7 +1073,6 @@ const styles = StyleSheet.create({
   niveauPill: { paddingHorizontal: 7, paddingVertical: 3, borderRadius: 8 },
   niveauTexte: { color: COLORS.white, fontSize: 9, fontWeight: "800" },
 
-  // ─── Activité ───
   activiteBox: {
     marginTop: 10,
     borderRadius: 12,
@@ -1021,7 +1135,18 @@ const styles = StyleSheet.create({
   },
   boutonPrincipalTexte: { color: COLORS.white, fontSize: 11, fontWeight: "800" },
 
-  // ─── Fenêtre des visites ───
+  boutonWhatsApp: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    backgroundColor: COLORS.whatsapp,
+    borderRadius: 10,
+    paddingVertical: 10,
+    marginTop: 10
+  },
+  boutonWhatsAppTexte: { color: COLORS.white, fontSize: 12, fontWeight: "900" },
+
   fenetreFond: { flex: 1, backgroundColor: "rgba(10,42,94,0.45)" },
   fenetre: {
     maxHeight: "82%",
@@ -1097,7 +1222,6 @@ const styles = StyleSheet.create({
   commentaireTitre: { color: COLORS.navy, fontSize: 10.5, fontWeight: "800", marginBottom: 2 },
   commentaireTexte: { color: COLORS.grey, fontSize: 10.5, lineHeight: 15 },
 
-  // ─── Visionneuse ───
   visionneuseFond: { flex: 1, backgroundColor: COLORS.black, paddingTop: 40 },
   visionneuseBarre: {
     flexDirection: "row",
@@ -1132,7 +1256,6 @@ const styles = StyleSheet.create({
   },
   visionneuseAide: { color: COLORS.grey, fontSize: 10, textAlign: "center", flex: 1 },
 
-  // ─── Vide ───
   emptyCard: {
     backgroundColor: COLORS.white,
     borderRadius: 16,

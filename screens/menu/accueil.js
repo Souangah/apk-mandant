@@ -53,6 +53,7 @@ const API_FACTURES_ATTENTE = "https://sidney-espace.sidneyespace.com/api/facture
 const API_FACTURES_VALIDEES = "https://sidney-espace.sidneyespace.com/api/factures-validees.php";
 const API_FIN_BAIL = "https://sidney-espace.sidneyespace.com/api/fin-bail-en-attente.php";
 const API_BIENS_A_VENDRE = "https://sidney-espace.sidneyespace.com/api/biens-a-vendre.php";
+const LIEN_CATALOGUE = "https://s-finances.net/qgs";
 
 // "2026-10" -> "octobre 2026" | "10-2026" -> "octobre 2026"
 const libellePeriode = (periode) => {
@@ -241,7 +242,7 @@ function CartePatrimoine({ valeur, label, icone, couleur, fond, index, onPress }
   );
 }
 
-// ── Carte Vente / Location : 1 carte = 1 offre ──
+// ── Carte Commerciale : largeur fixe réduite pour le scroll horizontal ──
 function CarteVenteLocation({ icone, couleur, fond, valeur, label, description, bouton, index, onPress }) {
   const echelle = useSharedValue(1);
 
@@ -274,12 +275,13 @@ function CarteVenteLocation({ icone, couleur, fond, valeur, label, description, 
         >
           <Ionicons
             name={icone}
-            size={18}
+            size={15}
             color={couleur}
           />
         </View>
         <Text
           style={styles.venteLocationValeur}
+          numberOfLines={1}
         >
           {valeur}
         </Text>
@@ -300,12 +302,13 @@ function CarteVenteLocation({ icone, couleur, fond, valeur, label, description, 
         >
           <Text
             style={styles.venteLocationBoutonText}
+            numberOfLines={1}
           >
             {bouton}
           </Text>
           <Ionicons
             name="arrow-forward"
-            size={11}
+            size={10}
             color={COLORS.white}
           />
         </View>
@@ -341,16 +344,13 @@ export default function Accueil({ navigation }) {
   })();
   const estPeriodeEnCours = periode >= periodeEnCours;
 
-  // Effet ressort sur la carte revenu au changement de période
   const echelleRevenu = useSharedValue(1);
   const styleRevenu = useAnimatedStyle(() => ({
     transform: [{ scale: echelleRevenu.value }]
   }));
 
-  // Évite d'envoyer le token 2 fois (StrictMode / re-render)
   const tokenEnvoye = useRef(false);
 
-  // ─── ENREGISTREMENT DU TOKEN PUSH — une seule fois après connexion ───
   useEffect(() => {
     if (!user?.matricule) {
       return;
@@ -372,7 +372,6 @@ export default function Accueil({ navigation }) {
     try {
       const base = `matricule=${encodeURIComponent(user.matricule || "")}&nom_prenom=${encodeURIComponent(user.nom_prenom || "")}`;
 
-      // ─── 8 API en parallèle ───
       const [
         resPatrimoine,
         resRevenus,
@@ -418,7 +417,6 @@ export default function Accueil({ navigation }) {
         setGestionnaire(dataGestionnaire.gestionnaire);
       }
 
-      // ─── Compteurs : nombre d'éléments retournés par chaque API ───
       setCompteurs({
         facturesAttente: Array.isArray(dataFacturesAttente.factures)
           ? dataFacturesAttente.factures.length
@@ -431,7 +429,6 @@ export default function Accueil({ navigation }) {
           : 0
       });
 
-      // ─── Biens à vendre : total de l'API, sinon longueur du tableau ───
       if (dataBiensAVendre.success) {
         setBiensAVendre(
           typeof dataBiensAVendre.total === "number"
@@ -453,20 +450,16 @@ export default function Accueil({ navigation }) {
     chargerAccueil();
   }, [chargerAccueil]);
 
-  // Mois précédent (-1) / suivant (+1) — jamais au-delà du mois en cours
   const changerPeriode = (delta) => {
-    // Bloque le passage vers une période future
     if (delta > 0 && estPeriodeEnCours) {
       return;
     }
-    // Petit rebond quand on change de mois
     echelleRevenu.value = withSpring(0.97, { damping: 12, stiffness: 250 }, () => {
       echelleRevenu.value = withSpring(1, { damping: 12, stiffness: 250 });
     });
     const [a, m] = periode.split("-").map(Number);
     const d = new Date(a, m - 1 + delta, 1);
     const nouvellePeriode = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    // Sécurité : si la nouvelle période dépasse le mois en cours, on ne change pas
     if (nouvellePeriode > periodeEnCours) {
       return;
     }
@@ -474,7 +467,15 @@ export default function Accueil({ navigation }) {
     setPeriode(nouvellePeriode);
   };
 
-  // ─── Appel direct : numéro tel qu'il est en BDD ───
+  // ─── Catalogue quincaillerie ───
+  const ouvrirCatalogue = async () => {
+    try {
+      await Linking.openURL(LIEN_CATALOGUE);
+    } catch (e) {
+      Alert.alert("Catalogue indisponible", "Impossible d'ouvrir le catalogue quincaillerie.");
+    }
+  };
+
   const appelerGestionnaire = async () => {
     const tel = String(gestionnaire?.telephone || "").trim();
     if (!tel) {
@@ -490,7 +491,6 @@ export default function Accueil({ navigation }) {
     }
   };
 
-  // ─── WhatsApp : https://wa.me/225... sans +, le 0 devant est gardé ───
   const contacterWhatsApp = async () => {
     const telNettoye = nettoyerTelephone(gestionnaire?.telephone);
     if (!telNettoye) {
@@ -738,18 +738,20 @@ export default function Accueil({ navigation }) {
           )}
         </SectionAnimee>
 
-        {/* ───── VENTE ET LOCATION ───── */}
+        {/* ───── COMMERCIALE : ScrollView horizontale ───── */}
         <SectionAnimee
           delay={270}
         >
           <Text
             style={styles.sectionTitle}
           >
-            Vente et location
+            Commerciale
           </Text>
 
-          <View
-            style={styles.venteLocationRow}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.venteLocationRow}
           >
             <CarteVenteLocation
               index={0}
@@ -773,7 +775,18 @@ export default function Accueil({ navigation }) {
               bouton="Voir à vendre"
               onPress={() => navigation.navigate("BiensAVendre")}
             />
-          </View>
+            <CarteVenteLocation
+              index={2}
+              icone="hammer-outline"
+              couleur={COLORS.orange}
+              fond="#FEF3E2"
+              valeur="QGS"
+              label="Catalogue quincaillerie"
+              description="Articles de quincaillerie et matériaux."
+              bouton="Voir articles"
+              onPress={ouvrirCatalogue}
+            />
+          </ScrollView>
         </SectionAnimee>
 
         {/* ───── APERÇU ───── */}
@@ -974,8 +987,6 @@ const styles = StyleSheet.create({
   flex1: {
     flex: 1
   },
-
-  /* Carte revenu */
   cardNavy: {
     backgroundColor: COLORS.navy,
     borderRadius: 12,
@@ -1028,8 +1039,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     marginTop: 1
   },
-
-  /* Sections */
   sectionTitle: {
     fontSize: 12.5,
     fontWeight: "800",
@@ -1037,8 +1046,6 @@ const styles = StyleSheet.create({
     marginTop: 13,
     marginBottom: 6
   },
-
-  /* Patrimoine - horizontal */
   statsRow: {
     flexDirection: "row",
     gap: 7,
@@ -1073,8 +1080,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: 1
   },
-
-  /* Versement */
   versementCard: {
     backgroundColor: COLORS.white,
     borderRadius: 11,
@@ -1110,19 +1115,21 @@ const styles = StyleSheet.create({
     marginTop: 1
   },
 
-  /* Vente et location */
+  /* Commerciale : ScrollView horizontale, cartes réduites */
   venteLocationRow: {
     flexDirection: "row",
-    gap: 8
+    gap: 7,
+    paddingRight: 4,
+    paddingBottom: 2
   },
   venteLocationWrap: {
-    flex: 1
+    width: 128
   },
   venteLocationCard: {
     backgroundColor: COLORS.white,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
+    borderRadius: 11,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
     borderWidth: 1,
     borderColor: "#E6EAF0",
     shadowColor: "#0A2A5E",
@@ -1132,49 +1139,49 @@ const styles = StyleSheet.create({
     elevation: 2
   },
   venteLocationIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
+    width: 27,
+    height: 27,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center"
   },
   venteLocationValeur: {
-    fontSize: 18,
+    fontSize: 15,
     fontWeight: "900",
     color: COLORS.navy,
-    marginTop: 6
+    marginTop: 5
   },
   venteLocationLabel: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: "800",
     color: COLORS.navy,
     marginTop: 1,
-    lineHeight: 13,
-    minHeight: 26
-  },
-  venteLocationDescription: {
-    fontSize: 9.5,
-    color: COLORS.grey,
-    marginTop: 2,
     lineHeight: 12,
     minHeight: 24
+  },
+  venteLocationDescription: {
+    fontSize: 8.5,
+    color: COLORS.grey,
+    marginTop: 1,
+    lineHeight: 11,
+    minHeight: 22
   },
   venteLocationBouton: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
-    borderRadius: 8,
-    paddingVertical: 6,
-    marginTop: 6
+    gap: 3,
+    borderRadius: 7,
+    paddingVertical: 5,
+    paddingHorizontal: 3,
+    marginTop: 5
   },
   venteLocationBoutonText: {
     color: COLORS.white,
-    fontSize: 10.5,
+    fontSize: 9.5,
     fontWeight: "800"
   },
 
-  /* Aperçu */
   compteursRow: {
     flexDirection: "row",
     gap: 8,
@@ -1222,8 +1229,6 @@ const styles = StyleSheet.create({
     color: COLORS.blue,
     marginTop: 3
   },
-
-  /* Gestionnaire */
   gestionnaireCard: {
     backgroundColor: COLORS.white,
     borderRadius: 11,
@@ -1314,7 +1319,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "800"
   },
-
   emptyCard: {
     backgroundColor: COLORS.white,
     borderRadius: 11,

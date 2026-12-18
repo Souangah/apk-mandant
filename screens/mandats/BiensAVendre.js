@@ -38,10 +38,13 @@ const COLORS = {
   danger: "#E53935",
   orange: "#E67E22",
   green: "#2E7D32",
+  whatsapp: "#25D366",
   purple: "#7C4DFF"
 };
 
-const API_BIENS = "https://sidney-espace.sidneyespace.com/api/biens-a-vendre.php";
+const API_BIENS_MES = "https://sidney-espace.sidneyespace.com/api/biens-a-vendre.php";
+const API_BIENS_AUTRES = "https://sidney-espace.sidneyespace.com/api/biens-a-vendre-autres.php";
+const WHATSAPP_SERVICE = "0101513030";
 const LARGEUR = Dimensions.get("window").width;
 
 /* ─── 1. FONCTION PRINCIPALE ─── */
@@ -50,12 +53,14 @@ export default function BiensAVendre() {
   const navigation = useNavigation();
   const { user } = useGlobalUser();
 
-  const [biens, setBiens] = useState([]);
+  const [ongletPrincipal, setOngletPrincipal] = useState("miens"); // "miens" | "autres"
+  const [mesBiens, setMesBiens] = useState([]);
+  const [autresBiens, setAutresBiens] = useState([]);
   const [recherche, setRecherche] = useState("");
   const [onglet, setOnglet] = useState("Disponible"); // "Disponible" | "Vendu"
   const [chargement, setChargement] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [bienOuvert, setBienOuvert] = useState(null); // id du bien déplié
+  const [bienOuvert, setBienOuvert] = useState(null);
   const [photoAgrandie, setPhotoAgrandie] = useState(null);
 
   const charger = useCallback(async () => {
@@ -65,9 +70,14 @@ export default function BiensAVendre() {
       return;
     }
     try {
-      const res = await fetch(`${API_BIENS}?matricule=${encodeURIComponent(user.matricule)}`);
-      const data = await res.json();
-      if (data.success) setBiens(data.biens || []);
+      const matricule = encodeURIComponent(user.matricule);
+      const [resMes, resAutres] = await Promise.all([
+        fetch(`${API_BIENS_MES}?matricule=${matricule}`),
+        fetch(`${API_BIENS_AUTRES}?matricule=${matricule}`)
+      ]);
+      const [dataMes, dataAutres] = await Promise.all([resMes.json(), resAutres.json()]);
+      if (dataMes.success) setMesBiens(dataMes.biens || []);
+      if (dataAutres.success) setAutresBiens(dataAutres.biens || []);
     } catch (e) {
       console.log("Erreur biens à vendre :", e);
     } finally {
@@ -80,27 +90,23 @@ export default function BiensAVendre() {
     charger();
   }, [charger]);
 
-  // ─── Compteurs par onglet ───
+  const biensOnglet = ongletPrincipal === "miens" ? mesBiens : autresBiens;
+
   const nbDisponible = useMemo(
-    () => biens.filter((b) => String(b.etat || "").toLowerCase() === "disponible").length,
-    [biens]
+    () => mesBiens.filter((b) => String(b.etat || "").toLowerCase().trim() === "disponible").length,
+    [mesBiens]
   );
   const nbVendu = useMemo(
-    () => biens.filter((b) => String(b.etat || "").toLowerCase() === "vendu").length,
-    [biens]
+    () => mesBiens.filter((b) => String(b.etat || "").toLowerCase().trim() === "vendu").length,
+    [mesBiens]
   );
 
-  // ─── Liste filtrée : onglet + recherche ───
   const liste = useMemo(() => {
-    // 1. Filtre par onglet
-    let filtre = biens.filter((b) => {
-      const etat = String(b.etat || "").toLowerCase().trim();
-      if (onglet === "Disponible") return etat === "disponible";
-      if (onglet === "Vendu") return etat === "vendu";
-      return true;
-    });
-
-    // 2. Filtre par recherche
+    let filtre = biensOnglet;
+    // Disponible / Vendu uniquement pour mes biens
+    if (ongletPrincipal === "miens") {
+      filtre = filtre.filter((b) => String(b.etat || "").toLowerCase().trim() === onglet.toLowerCase());
+    }
     const texte = recherche.trim().toLowerCase();
     if (texte === "") return filtre;
     return filtre.filter((b) =>
@@ -108,7 +114,13 @@ export default function BiensAVendre() {
       || String(b.description || "").toLowerCase().includes(texte)
       || String(b.mandat_intitule || "").toLowerCase().includes(texte)
     );
-  }, [biens, onglet, recherche]);
+  }, [biensOnglet, ongletPrincipal, onglet, recherche]);
+
+  const changerOngletPrincipal = (nouvel) => {
+    setOngletPrincipal(nouvel);
+    setBienOuvert(null);
+    setRecherche("");
+  };
 
   const changerOnglet = (nouvelOnglet) => {
     setOnglet(nouvelOnglet);
@@ -128,58 +140,130 @@ export default function BiensAVendre() {
       <View
         style={styles.sheet}
       >
-        {/* ─── ONGLETS : Disponible / Vendu ─── */}
+        {/* ─── ONGLETS PRINCIPAUX : Mes biens / Autres biens ─── */}
         <View
-          style={styles.onglets}
+          style={styles.ongletsPrincipaux}
         >
           <TouchableOpacity
             style={[
-              styles.onglet,
-              onglet === "Disponible" && styles.ongletActif
+              styles.ongletPrincipal,
+              ongletPrincipal === "miens" && styles.ongletPrincipalActif
             ]}
             activeOpacity={0.8}
-            onPress={() => changerOnglet("Disponible")}
+            onPress={() => changerOngletPrincipal("miens")}
           >
-            <Ionicons
-              name="pricetag-outline"
-              size={14}
-              color={onglet === "Disponible" ? COLORS.white : COLORS.navy}
-            />
             <Text
               style={[
-                styles.ongletText,
-                onglet === "Disponible" && styles.ongletTextActif
+                styles.ongletPrincipalText,
+                ongletPrincipal === "miens" && styles.ongletPrincipalTextActif
               ]}
             >
-              Disponible ({nbDisponible})
+              Mes biens
             </Text>
+            <View
+              style={[
+                styles.badgeCompteur,
+                ongletPrincipal === "miens" && styles.badgeCompteurActif
+              ]}
+            >
+              <Text
+                style={[
+                  styles.badgeCompteurText,
+                  ongletPrincipal === "miens" && styles.badgeCompteurTextActif
+                ]}
+              >
+                {mesBiens.length}
+              </Text>
+            </View>
           </TouchableOpacity>
 
           <TouchableOpacity
             style={[
-              styles.onglet,
-              onglet === "Vendu" && styles.ongletActifVendu
+              styles.ongletPrincipal,
+              ongletPrincipal === "autres" && styles.ongletPrincipalActif
             ]}
             activeOpacity={0.8}
-            onPress={() => changerOnglet("Vendu")}
+            onPress={() => changerOngletPrincipal("autres")}
           >
-            <Ionicons
-              name="checkmark-circle-outline"
-              size={14}
-              color={onglet === "Vendu" ? COLORS.white : COLORS.navy}
-            />
             <Text
               style={[
-                styles.ongletText,
-                onglet === "Vendu" && styles.ongletTextActif
+                styles.ongletPrincipalText,
+                ongletPrincipal === "autres" && styles.ongletPrincipalTextActif
               ]}
             >
-              Vendu ({nbVendu})
+              Autres biens
             </Text>
+            <View
+              style={[
+                styles.badgeCompteur,
+                ongletPrincipal === "autres" && styles.badgeCompteurActif
+              ]}
+            >
+              <Text
+                style={[
+                  styles.badgeCompteurText,
+                  ongletPrincipal === "autres" && styles.badgeCompteurTextActif
+                ]}
+              >
+                {autresBiens.length}
+              </Text>
+            </View>
           </TouchableOpacity>
         </View>
 
-        {/* Recherche */}
+        {/* ─── SOUS-ONGLETS Disponible / Vendu : mes biens uniquement ─── */}
+        {ongletPrincipal === "miens" && (
+          <View
+            style={styles.onglets}
+          >
+            <TouchableOpacity
+              style={[
+                styles.onglet,
+                onglet === "Disponible" && styles.ongletActif
+              ]}
+              activeOpacity={0.8}
+              onPress={() => changerOnglet("Disponible")}
+            >
+              <Ionicons
+                name="pricetag-outline"
+                size={14}
+                color={onglet === "Disponible" ? COLORS.white : COLORS.navy}
+              />
+              <Text
+                style={[
+                  styles.ongletText,
+                  onglet === "Disponible" && styles.ongletTextActif
+                ]}
+              >
+                Disponible ({nbDisponible})
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[
+                styles.onglet,
+                onglet === "Vendu" && styles.ongletActifVendu
+              ]}
+              activeOpacity={0.8}
+              onPress={() => changerOnglet("Vendu")}
+            >
+              <Ionicons
+                name="checkmark-circle-outline"
+                size={14}
+                color={onglet === "Vendu" ? COLORS.white : COLORS.navy}
+              />
+              <Text
+                style={[
+                  styles.ongletText,
+                  onglet === "Vendu" && styles.ongletTextActif
+                ]}
+              >
+                Vendu ({nbVendu})
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         <View
           style={styles.rechercheBox}
         >
@@ -215,6 +299,8 @@ export default function BiensAVendre() {
           renderItem={({ item }) => (
             <CarteBien
               item={item}
+              user={user}
+              autre={ongletPrincipal === "autres"}
               ouvert={bienOuvert === item.id}
               onBasculer={() => setBienOuvert(bienOuvert === item.id ? null : item.id)}
               onPhoto={() => item.photo_url && setPhotoAgrandie(item.photo_url)}
@@ -225,7 +311,7 @@ export default function BiensAVendre() {
               <Text
                 style={styles.total}
               >
-                {liste.length} bien(s) {onglet === "Disponible" ? "disponible(s)" : "vendu(s)"} {recherche ? "trouvé(s)" : ""}
+                {liste.length} bien(s) {ongletPrincipal === "autres" ? "disponible(s)" : onglet === "Disponible" ? "disponible(s)" : "vendu(s)"} {recherche ? "trouvé(s)" : ""}
               </Text>
             )
           }
@@ -240,21 +326,23 @@ export default function BiensAVendre() {
                 style={styles.emptyCard}
               >
                 <Ionicons
-                  name={onglet === "Disponible" ? "pricetag-outline" : "checkmark-circle-outline"}
+                  name="pricetag-outline"
                   size={28}
                   color={COLORS.navy}
                 />
                 <Text
                   style={styles.emptyTitle}
                 >
-                  {onglet === "Disponible" ? "Aucun bien disponible" : "Aucun bien vendu"}
+                  {ongletPrincipal === "autres" ? "Aucun autre bien" : onglet === "Disponible" ? "Aucun bien disponible" : "Aucun bien vendu"}
                 </Text>
                 <Text
                   style={styles.emptyText}
                 >
-                  {onglet === "Disponible"
-                    ? "Aucun bien disponible en vente sur votre compte."
-                    : "Aucun bien vendu pour le moment."}
+                  {ongletPrincipal === "autres"
+                    ? "Aucun autre bien disponible en vente pour le moment."
+                    : onglet === "Disponible"
+                      ? "Aucun bien disponible en vente sur votre compte."
+                      : "Aucun bien vendu pour le moment."}
                 </Text>
               </View>
             )
@@ -274,7 +362,6 @@ export default function BiensAVendre() {
         />
       </View>
 
-      {/* ─── PHOTO EN PLEIN ÉCRAN ─── */}
       <Modal
         visible={!!photoAgrandie}
         transparent={true}
@@ -321,7 +408,6 @@ const formaterDate = (dateHeure) => {
   return dt.toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
 };
 
-// Durée de mise en vente : "2 mois et 5 jours" / "12 jours"
 const dureeMiseEnVente = (dateHeure) => {
   const d = String(dateHeure || "").trim();
   if (!d || d.startsWith("0000-00-00")) return "Durée inconnue";
@@ -340,7 +426,6 @@ const dureeMiseEnVente = (dateHeure) => {
   return `En vente depuis ${mois} mois et ${reste} jour(s)`;
 };
 
-// Caractéristiques : chaque ligne de la description = une caractéristique
 const caracteristiques = (description) => {
   const texte = String(description || "").trim();
   if (!texte) return [];
@@ -357,7 +442,7 @@ const ouvrirLocalisation = async (item) => {
   const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`;
   const ok = await Linking.canOpenURL(url);
   if (ok) Linking.openURL(url);
-  else Alert.alert("Localisation", "Impossible d'ouvrir Google Maps.");
+  else Alert.alert("Localisation", "Impossible d'ouvrir 【entity-Google Maps¦canonical_name=Google Maps】.");
 };
 
 const ouvrirVideo = async (item) => {
@@ -370,7 +455,27 @@ const ouvrirVideo = async (item) => {
   else Alert.alert("Vidéo", "Impossible d'ouvrir cette vidéo.");
 };
 
-// Couleur du badge selon l'état
+// WhatsApp service client, message pré-rempli avec le bien
+const contacterWhatsApp = async (item, user) => {
+  const numero = "225" + WHATSAPP_SERVICE.replace(/[\s+-]/g, "");
+  const lignes = [
+    `Bonjour, je suis ${user?.nom_prenom || "un mandant"}, je suis intéressé par ce bien à vendre :`,
+    `Type : ${item.type_bien || "Bien à vendre"}`,
+    item.mandat_intitule ? `Mandat : ${item.mandat_intitule}` : null,
+    `Prix : ${formaterMontant(item.prix_1)}`
+  ].filter(Boolean);
+  const message = encodeURIComponent(lignes.join("\n"));
+  try {
+    await Linking.openURL(`https://wa.me/${numero}?text=${message}`);
+  } catch (e) {
+    try {
+      await Linking.openURL(`https://api.whatsapp.com/send?phone=${numero}&text=${message}`);
+    } catch (e2) {
+      Alert.alert("WhatsApp", "Impossible d'ouvrir WhatsApp.");
+    }
+  }
+};
+
 const styleBadgeEtat = (etat) => {
   const e = String(etat || "").toLowerCase().trim();
   if (e === "vendu") return { fond: "#EDE7F6", texte: "#5E35B1" };
@@ -379,7 +484,7 @@ const styleBadgeEtat = (etat) => {
 
 /* ─── 3. CARTE BIEN ─── */
 
-function CarteBien({ item, ouvert, onBasculer, onPhoto }) {
+function CarteBien({ item, user, autre, ouvert, onBasculer, onPhoto }) {
   const isYoutube = String(item.video_url || "").includes("youtube") || String(item.video_url || "").includes("youtu.be");
   const isTiktok = String(item.video_url || "").includes("tiktok");
   const badge = styleBadgeEtat(item.etat);
@@ -389,7 +494,6 @@ function CarteBien({ item, ouvert, onBasculer, onPhoto }) {
     <View
       style={styles.card}
     >
-      {/* ─── PHOTO ─── */}
       {item.photo_url ? (
         <TouchableOpacity
           activeOpacity={0.9}
@@ -400,7 +504,6 @@ function CarteBien({ item, ouvert, onBasculer, onPhoto }) {
             style={[styles.photo, estVendu && styles.photoVendue]}
             resizeMode="cover"
           />
-          {/* Badge durée */}
           <View
             style={styles.badgeDuree}
           >
@@ -415,7 +518,6 @@ function CarteBien({ item, ouvert, onBasculer, onPhoto }) {
               {dureeMiseEnVente(item.date_heure)}
             </Text>
           </View>
-          {/* Badge visites */}
           <View
             style={styles.badgeVisites}
           >
@@ -430,7 +532,6 @@ function CarteBien({ item, ouvert, onBasculer, onPhoto }) {
               {item.nombre_visites} visite(s)
             </Text>
           </View>
-          {/* Bandeau VENDU sur la photo */}
           {estVendu && (
             <View
               style={styles.bandeauVendu}
@@ -460,7 +561,6 @@ function CarteBien({ item, ouvert, onBasculer, onPhoto }) {
         </View>
       )}
 
-      {/* ─── INFOS ─── */}
       <View
         style={styles.cardBody}
       >
@@ -495,39 +595,60 @@ function CarteBien({ item, ouvert, onBasculer, onPhoto }) {
           </Text>
         )}
 
-        {/* Prix 1 et Prix 2 */}
-        <View
-          style={styles.prixRow}
-        >
+        {/* Prix : prix 1 seul pour les autres, prix 1 et 2 pour mes biens */}
+        {autre ? (
           <View
-            style={styles.prixBox}
+            style={styles.prixRow}
           >
-            <Text
-              style={styles.prixLabel}
+            <View
+              style={styles.prixBox}
             >
-              Prix 1
-            </Text>
-            <Text
-              style={styles.prixValeur}
-            >
-              {formaterMontant(item.prix_1)}
-            </Text>
+              <Text
+                style={styles.prixLabel}
+              >
+                Prix
+              </Text>
+              <Text
+                style={styles.prixValeur}
+              >
+                {formaterMontant(item.prix_1)}
+              </Text>
+            </View>
           </View>
+        ) : (
           <View
-            style={styles.prixBox}
+            style={styles.prixRow}
           >
-            <Text
-              style={styles.prixLabel}
+            <View
+              style={styles.prixBox}
             >
-              Prix 2
-            </Text>
-            <Text
-              style={styles.prixValeur}
+              <Text
+                style={styles.prixLabel}
+              >
+                Prix 1
+              </Text>
+              <Text
+                style={styles.prixValeur}
+              >
+                {formaterMontant(item.prix_1)}
+              </Text>
+            </View>
+            <View
+              style={styles.prixBox}
             >
-              {formaterMontant(item.prix_2)}
-            </Text>
+              <Text
+                style={styles.prixLabel}
+              >
+                Prix 2
+              </Text>
+              <Text
+                style={styles.prixValeur}
+              >
+                {formaterMontant(item.prix_2)}
+              </Text>
+            </View>
           </View>
-        </View>
+        )}
 
         <Text
           style={styles.dateMiseEnVente}
@@ -535,7 +656,6 @@ function CarteBien({ item, ouvert, onBasculer, onPhoto }) {
           Mis en vente le {formaterDate(item.date_heure)} • {dureeMiseEnVente(item.date_heure)}
         </Text>
 
-        {/* Boutons : Vidéo / Localisation / Détails */}
         <View
           style={styles.actionsRow}
         >
@@ -593,12 +713,30 @@ function CarteBien({ item, ouvert, onBasculer, onPhoto }) {
           </TouchableOpacity>
         </View>
 
-        {/* ─── DÉTAILS DÉPLIÉS ─── */}
+        {/* ─── WHATSAPP : autres biens uniquement ─── */}
+        {autre && (
+          <TouchableOpacity
+            style={styles.boutonWhatsApp}
+            activeOpacity={0.85}
+            onPress={() => contacterWhatsApp(item, user)}
+          >
+            <Ionicons
+              name="logo-whatsapp"
+              size={16}
+              color={COLORS.white}
+            />
+            <Text
+              style={styles.boutonWhatsAppText}
+            >
+              Contacter sur WhatsApp
+            </Text>
+          </TouchableOpacity>
+        )}
+
         {ouvert && (
           <View
             style={styles.details}
           >
-            {/* Caractéristiques */}
             <Text
               style={styles.detailsTitre}
             >
@@ -630,7 +768,6 @@ function CarteBien({ item, ouvert, onBasculer, onPhoto }) {
               </Text>
             )}
 
-            {/* Localisation */}
             <Text
               style={[styles.detailsTitre, { marginTop: 12 }]}
             >
@@ -660,7 +797,6 @@ function CarteBien({ item, ouvert, onBasculer, onPhoto }) {
               </Text>
             </TouchableOpacity>
 
-            {/* Visites */}
             <Text
               style={[styles.detailsTitre, { marginTop: 12 }]}
             >
@@ -749,12 +885,40 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 24 },
   flex1: { flex: 1 },
 
-  // ─── Onglets ───
-  onglets: {
+  ongletsPrincipaux: {
     flexDirection: "row",
-    gap: 8,
+    backgroundColor: COLORS.white,
+    borderRadius: 12,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     marginBottom: 10
   },
+  ongletPrincipal: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 9
+  },
+  ongletPrincipalActif: { backgroundColor: COLORS.navy },
+  ongletPrincipalText: { fontSize: 12, fontWeight: "800", color: COLORS.grey },
+  ongletPrincipalTextActif: { color: COLORS.white },
+  badgeCompteur: {
+    minWidth: 20,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 10,
+    backgroundColor: COLORS.light,
+    alignItems: "center"
+  },
+  badgeCompteurActif: { backgroundColor: "rgba(255,255,255,0.25)" },
+  badgeCompteurText: { fontSize: 10, fontWeight: "800", color: COLORS.grey },
+  badgeCompteurTextActif: { color: COLORS.white },
+
+  onglets: { flexDirection: "row", gap: 8, marginBottom: 10 },
   onglet: {
     flex: 1,
     flexDirection: "row",
@@ -767,14 +931,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border
   },
-  ongletActif: {
-    backgroundColor: COLORS.green,
-    borderColor: COLORS.green
-  },
-  ongletActifVendu: {
-    backgroundColor: COLORS.purple,
-    borderColor: COLORS.purple
-  },
+  ongletActif: { backgroundColor: COLORS.green, borderColor: COLORS.green },
+  ongletActifVendu: { backgroundColor: COLORS.purple, borderColor: COLORS.purple },
   ongletText: { color: COLORS.navy, fontSize: 12, fontWeight: "800" },
   ongletTextActif: { color: COLORS.white },
 
@@ -869,7 +1027,6 @@ const styles = StyleSheet.create({
   },
   prixLabel: { color: COLORS.grey, fontSize: 10, fontWeight: "700" },
   prixValeur: { color: COLORS.navy, fontSize: 13, fontWeight: "900", marginTop: 1 },
-
   dateMiseEnVente: { color: COLORS.grey, fontSize: 10, marginTop: 8 },
 
   actionsRow: { flexDirection: "row", gap: 6, marginTop: 10, flexWrap: "wrap" },
@@ -883,17 +1040,23 @@ const styles = StyleSheet.create({
   },
   actionBtnText: { color: COLORS.white, fontSize: 11, fontWeight: "800" },
 
-  details: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border
+  boutonWhatsApp: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    backgroundColor: COLORS.whatsapp,
+    borderRadius: 10,
+    paddingVertical: 10,
+    marginTop: 10
   },
+  boutonWhatsAppText: { color: COLORS.white, fontSize: 12, fontWeight: "900" },
+
+  details: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: COLORS.border },
   detailsTitre: { color: COLORS.navy, fontSize: 12, fontWeight: "900", marginBottom: 6 },
   caracRow: { flexDirection: "row", gap: 6, marginTop: 4, alignItems: "flex-start" },
   caracText: { color: COLORS.greyDark, fontSize: 11.5, flex: 1, lineHeight: 16 },
   aucunText: { color: COLORS.grey, fontSize: 11, marginTop: 2 },
-
   localisationText: { color: COLORS.greyDark, fontSize: 11.5 },
   boutonCarte: {
     flexDirection: "row",
