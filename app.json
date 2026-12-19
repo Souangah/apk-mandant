@@ -2,7 +2,7 @@
   "expo": {
     "name": "Sidney Espace+",
     "slug": "app-mandant",
-    "version": "1.0.0",
+    "version": "2.0.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -17,8 +17,9 @@
       "package": "com.sidneyespace.mandant",
       "googleServicesFile": "./google-services.json",
       "permissions": [
-        "USE_BIOMETRIC",
-        "USE_FINGERPRINT"
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.REQUEST_INSTALL_PACKAGES"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -45,6 +46,12 @@
       "eas": {
         "projectId": "938d4892-5348-4ed1-bdb6-2f18dd5e296a"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/938d4892-5348-4ed1-bdb6-2f18dd5e296a"
     }
   }
 }
